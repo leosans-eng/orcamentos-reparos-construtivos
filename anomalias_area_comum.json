@@ -2358,7 +2358,7 @@
           "etapa_predefinida_id": "2cea1abd-fa8a-4156-b29f-8ed75a03895b",
           "etapa_nome": "REPARO E ADEQUAÇÃO DE CALÇADAS E CALÇAMENTOS",
           "tipo_calculo_etapa": "fixo",
-          "titulo_orcamento": "anomalia_reparo",
+          "titulo_orcamento": "etapa",
           "titulo_personalizado": "",
           "percentuais_aba1": [
             "troca_calcadas"
@@ -2529,6 +2529,493 @@
               ],
               "tipo_calculo": "por_bloco",
               "coeficiente": 16.0
+            }
+          ]
+        }
+      ],
+      "recomendacao": {
+        "criterio": "",
+        "por_opcao": {}
+      }
+    },
+    "Falta de acessibilidade (demarcação de vagas)": {
+      "reparos": [
+        {
+          "id": "1d5d8c7e-be3c-468e-bd12-ed06a1c82c61",
+          "nome": "Demarcação de vagas",
+          "origem": "etapa_predefinida",
+          "etapa_predefinida_id": "e4fe218d-518d-431b-8edf-f4edf0bfb70a",
+          "etapa_nome": "ACESSIBILIDADE (DEMARCAÇÃO DE VAGAS)",
+          "tipo_calculo_etapa": "fixo",
+          "titulo_orcamento": "etapa",
+          "titulo_personalizado": "",
+          "percentuais_aba1": [],
+          "itens": [
+            {
+              "id": "da9c0f53-09d7-4f87-8ad6-9a717143e293",
+              "tipo": "sinapi",
+              "codigo_sinapi": "102507",
+              "unidade": "M",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_apartamento",
+                  "coeficiente": 4.5,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_apartamento",
+              "coeficiente": 4.5
+            }
+          ]
+        }
+      ],
+      "recomendacao": {
+        "criterio": "",
+        "por_opcao": {}
+      }
+    },
+    "Falta de acessibilidade (piso tátil)": {
+      "reparos": [
+        {
+          "id": "68a6efeb-4590-4f1e-bab3-b8152af9042b",
+          "nome": "Instalação de pisos táteis",
+          "origem": "itens",
+          "etapa_predefinida_id": "a49bcb5b-da28-4d9e-a27b-92216fe1480f",
+          "etapa_nome": "ACESSIBILIDADE (PODOTÁTIL E SINALIZAÇÃO)",
+          "tipo_calculo_etapa": "fixo",
+          "titulo_orcamento": "personalizado",
+          "titulo_personalizado": "ACESSIBILIDADE (PISO TÁTIL)",
+          "percentuais_aba1": [],
+          "itens": [
+            {
+              "id": "437f639e-614a-49a1-82a2-4afbc9bcd1bf",
+              "tipo": "sinapi",
+              "codigo_sinapi": "104658",
+              "unidade": "M2",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "variavel",
+                  "coeficiente": 0.3,
+                  "operacao": "multiplicar",
+                  "pergunta": "Quantos metros lineares de piso tátil a serem instalados?"
+                }
+              ],
+              "tipo_calculo": "variavel",
+              "coeficiente": 0.3
+            }
+          ]
+        }
+      ],
+      "recomendacao": {
+        "criterio": "",
+        "por_opcao": {}
+      }
+    },
+    "Deterioração de tampas de alçapão": {
+      "reparos": [
+        {
+          "id": "74b88848-2f2d-4033-b7ba-aa64f5ae0364",
+          "nome": "Revisão e reparo de tampas de alçapão",
+          "origem": "etapa_predefinida",
+          "etapa_predefinida_id": "43f76be2-3d5a-4669-85d1-670697ec044b",
+          "etapa_nome": "REVISÃO E REPARO DE TAMPAS DE ALÇAPÃO",
+          "tipo_calculo_etapa": "fixo",
+          "titulo_orcamento": "etapa",
+          "titulo_personalizado": "",
+          "percentuais_aba1": [],
+          "itens": [
+            {
+              "id": "885b9ba5-e6c6-4023-b921-8598e0f29103",
+              "tipo": "sinapi",
+              "codigo_sinapi": "88315",
+              "unidade": "H",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 8.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 8.0
+            },
+            {
+              "id": "5abd988e-f13c-4ba2-a5e4-1c7f846c3db6",
+              "tipo": "sinapi",
+              "codigo_sinapi": "11027",
+              "unidade": "KG",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "I",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 5.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 5.0
+            },
+            {
+              "id": "74e72d5e-2319-4d0b-8399-27db1feb7d5e",
+              "tipo": "sinapi",
+              "codigo_sinapi": "88317",
+              "unidade": "H",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 8.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 8.0
+            }
+          ]
+        }
+      ],
+      "recomendacao": {
+        "criterio": "",
+        "por_opcao": {}
+      }
+    },
+    "Falta de SPDA": {
+      "reparos": [
+        {
+          "id": "ee175d38-fbe7-4b62-b1af-50f899fb2b2f",
+          "nome": "Instalação de SPDA",
+          "origem": "etapa_predefinida",
+          "etapa_predefinida_id": "84a83736-1404-4b3c-aad5-eae8dc04426f",
+          "etapa_nome": "SISTEMA DE PROTEÇÃO CONTRA DESCARGAS ATMOSFÉRICAS (SPDA)",
+          "tipo_calculo_etapa": "fixo",
+          "titulo_orcamento": "etapa",
+          "titulo_personalizado": "",
+          "percentuais_aba1": [],
+          "itens": [
+            {
+              "id": "9ee905f8-ef11-47d3-8020-b1183e122446",
+              "tipo": "sinapi",
+              "codigo_sinapi": "96989",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 1.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 1.0
+            },
+            {
+              "id": "4c2bcff1-a2c8-43bf-a101-5bab5fe7e9ee",
+              "tipo": "sinapi",
+              "codigo_sinapi": "96988",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 1.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 1.0
+            },
+            {
+              "id": "d505c108-7e02-4200-a570-f888883bb07e",
+              "tipo": "sinapi",
+              "codigo_sinapi": "96987",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 1.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 1.0
+            },
+            {
+              "id": "e0b662c8-861a-49fb-9b5a-abcc111519c8",
+              "tipo": "sinapi",
+              "codigo_sinapi": "96986",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 2.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 2.0
+            },
+            {
+              "id": "55e2f253-1f6d-49ab-a9f2-9a6c1a2a92d0",
+              "tipo": "sinapi",
+              "codigo_sinapi": "96984",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 2.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 2.0
+            },
+            {
+              "id": "f1b42873-53ac-4f89-8807-3b8209e3e4bc",
+              "tipo": "sinapi",
+              "codigo_sinapi": "92986",
+              "unidade": "M",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 40.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 40.0
+            },
+            {
+              "id": "4b6491b7-d0fa-45f4-a0ef-8858fb219881",
+              "tipo": "sinapi",
+              "codigo_sinapi": "38061",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "I",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 1.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 1.0
+            },
+            {
+              "id": "bce25353-8862-44ea-bc66-70536ed60d02",
+              "tipo": "sinapi",
+              "codigo_sinapi": "34641",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "I",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 2.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 2.0
+            }
+          ]
+        }
+      ],
+      "recomendacao": {
+        "criterio": "",
+        "por_opcao": {}
+      }
+    },
+    "Falta de DR": {
+      "reparos": [
+        {
+          "id": "9f192865-bdf0-49fe-a1af-54881f5f915f",
+          "nome": "Instalação de DR",
+          "origem": "etapa_predefinida",
+          "etapa_predefinida_id": "fcbc9248-70f6-463a-aafc-824d990b8e74",
+          "etapa_nome": "SISTEMA ELÉTRICO (INSTALAÇÃO DE DISPOSITIVO DR)",
+          "tipo_calculo_etapa": "fixo",
+          "titulo_orcamento": "etapa",
+          "titulo_personalizado": "",
+          "percentuais_aba1": [],
+          "itens": [
+            {
+              "id": "e8d6daae-46a5-48d6-8e97-400211e5dd45",
+              "tipo": "sinapi",
+              "codigo_sinapi": "88264",
+              "unidade": "H",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 4.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 4.0
+            },
+            {
+              "id": "24d41aa8-cb85-4656-9826-d1e7e4b65fa0",
+              "tipo": "sinapi",
+              "codigo_sinapi": "88247",
+              "unidade": "H",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 4.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 4.0
+            },
+            {
+              "id": "b73e4d22-ff56-41ba-b21f-65dcddbd342e",
+              "tipo": "sinapi",
+              "codigo_sinapi": "39447",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "I",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 1.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 1.0
+            }
+          ]
+        }
+      ],
+      "recomendacao": {
+        "criterio": "",
+        "por_opcao": {}
+      }
+    },
+    "Problemas no sistema elétrico": {
+      "reparos": [
+        {
+          "id": "5410c72c-83d1-4e98-9cf7-c5fc67dc8ad0",
+          "nome": "Inspeção e revisão do sistema elétrico",
+          "origem": "etapa_predefinida",
+          "etapa_predefinida_id": "492a8d46-86ad-4a87-bcd4-45074c7daa8b",
+          "etapa_nome": "INSPEÇÃO E REVISÃO DO SISTEMA ELÉTRICO",
+          "tipo_calculo_etapa": "fixo",
+          "titulo_orcamento": "etapa",
+          "titulo_personalizado": "",
+          "percentuais_aba1": [],
+          "itens": [
+            {
+              "id": "64836bb8-ffd7-4495-9a3f-07986ed450f8",
+              "tipo": "sinapi",
+              "codigo_sinapi": "88264",
+              "unidade": "H",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 16.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 16.0
+            },
+            {
+              "id": "d1f203b6-08e8-430e-b9fa-90a053cc6052",
+              "tipo": "sinapi",
+              "codigo_sinapi": "88247",
+              "unidade": "H",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 16.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 16.0
+            },
+            {
+              "id": "29248364-8f26-428b-acb4-2a3bb28f7df4",
+              "tipo": "sinapi",
+              "codigo_sinapi": "91926",
+              "unidade": "M",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "C",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 50.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 50.0
+            },
+            {
+              "id": "30f3de39-c8ed-4481-ab78-530fc6e7ffc3",
+              "tipo": "sinapi",
+              "codigo_sinapi": "39447",
+              "unidade": "UN",
+              "da_etapa": true,
+              "multiplicador": 1.0,
+              "tipo_sinapi": "I",
+              "fatores": [
+                {
+                  "tipo_calculo": "por_bloco",
+                  "coeficiente": 1.0,
+                  "operacao": "multiplicar"
+                }
+              ],
+              "tipo_calculo": "por_bloco",
+              "coeficiente": 1.0
             }
           ]
         }

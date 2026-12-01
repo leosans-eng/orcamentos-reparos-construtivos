@@ -1,34 +1,37 @@
 import re
 import unicodedata
+from typing import cast
 
 import pandas as pd
 
 from core.sinapi_base import COLUNAS_BUSCA, SinapiBase
 
-# Sinônimos usados na busca (chave e variantes já normalizadas sem acento).
-# Se o usuário digitar qualquer termo do grupo, os demais também contam na busca.
+# Sinônimos: palavra digitada -> termos que a SINAPI usa para a mesma coisa.
+# Só entram termos equivalentes (não categorias), e vale só nessa direção:
+# um sinônimo não puxa outro. Tudo sem acento e em minúsculas.
 SINONIMOS = {
-    "ceramica": ["ceramico", "ceramica", "ceramicos", "porcelanato", "revestimento ceramico"],
-    "azulejo": ["azulejo", "azulejos", "pastilha", "pastilhas"],
-    "reboco": ["reboco", "rebocos", "emboco", "emboço", "argamassa de reboco", "reboque"],
-    "chapisco": ["chapisco", "chapiscos", "emboço", "emboco"],
-    "pintura": ["pintura", "pinturas", "tinta", "pintar", "latex", "látex"],
-    "alvenaria": ["alvenaria", "alvenarias", "tijolo", "tijolos", "bloco", "blocos"],
-    "concreto": ["concreto", "concretagem", "cimento", "forma"],
-    "piso": ["piso", "pisos", "piso ceramico", "assoalho", "lajota"],
-    "laje": ["laje", "lajes", "lajota"],
-    "impermeabilizacao": ["impermeabilizacao", "impermeabilização", "manta", "mantas", "vedacao", "vedação"],
-    "rodape": ["rodape", "rodapé", "rodapes", "soleira"],
-    "esquadria": ["esquadria", "esquadrias", "janela", "janelas", "porta", "portas"],
-    "gesso": ["gesso", "drywall", "placa de gesso", "forro"],
-    "eletrica": ["eletrica", "elétrica", "eletroduto", "fiacao", "fiação", "tomada"],
-    "hidraulica": ["hidraulica", "hidráulica", "tubo", "tubos", "agua", "água", "esgoto"],
-    "demolicao": ["demolicao", "demolição", "demolir", "remocao", "remoção"],
-    "limpeza": ["limpeza", "limpar", "lavagem"],
-    "telhado": ["telhado", "telha", "telhas", "cobertura", "coberturas"],
-    "trinca": ["trinca", "trincas", "fissura", "fissuras", "rachadura"],
-    "reparo": ["reparo", "reparos", "conserto", "restauracao", "restauração"],
+    "reboco": ["emboco", "massa unica"],
+    "emboco": ["reboco", "massa unica"],
+    "trinca": ["fissura"],
+    "rachadura": ["fissura", "trinca"],
+    "fissura": ["trinca"],
+    "azulejo": ["revestimento ceramico"],
+    "drywall": ["gesso acartonado"],
+    "telhado": ["telhamento"],
+    "pintar": ["pintura"],
+    "demolir": ["demolicao"],
+    "remover": ["remocao"],
+    "limpar": ["limpeza"],
+    "impermeabilizar": ["impermeabilizacao"],
 }
+
+# Pontuação de cada palavra encontrada (maior = aparece antes na lista).
+PESO_DIGITADA = 10
+PESO_SINONIMO = 6
+# Bônus quando a palavra está no início da descrição, onde a SINAPI diz o
+# que o item é ("EMBOÇO, EM ARGAMASSA..." vem antes de "...PARA EMBOÇO").
+BONUS_INICIO = 8
+TAMANHO_INICIO = 45
 
 STOPWORDS = {
     "de", "da", "do", "das", "dos", "para", "com", "em", "a", "o", "e",
@@ -76,14 +79,37 @@ def tokenizar_consulta(consulta):
     return [t for t in tokens if len(t) >= 2 and t not in STOPWORDS]
 
 
-def expandir_token(token):
-    grupo = {token}
-    for chave, variantes in SINONIMOS.items():
-        conjunto = {normalizar_texto(chave)}
-        conjunto.update(normalizar_texto(v) for v in variantes)
-        if token in conjunto:
-            grupo |= conjunto
-    return grupo
+def _radical(palavra: str) -> str:
+    """
+    Corta o final da palavra para aceitar variações:
+    "ceramica" acha "cerâmico", "parede" acha "paredes" e
+    "impermeabilizacao" acha "impermeabilizante".
+    """
+    for final in ("coes", "cao"):
+        if len(palavra) > len(final) + 4 and palavra.endswith(final):
+            return palavra[: -len(final)]
+    if len(palavra) > 4 and palavra.endswith("s"):
+        palavra = palavra[:-1]
+    if len(palavra) >= 6 and palavra[-1] in "aoe":
+        palavra = palavra[:-1]
+    return palavra
+
+
+def _padrao_termo(termo: str) -> str:
+    """
+    Regex em que cada palavra do termo começa uma palavra da descrição, em
+    sequência. Assim "reparo" não acha "preparo" e "forma" não acha "plataforma".
+    """
+    partes = [re.escape(_radical(p)) + r"[a-z0-9]*" for p in termo.split()]
+    return r"\b" + r"\W+".join(partes)
+
+
+def termos_da_palavra(token: str) -> list[tuple[str, int]]:
+    """Padrões que contam como acerto para uma palavra digitada, com o peso de cada um."""
+    termos = [(_padrao_termo(token), PESO_DIGITADA)]
+    for sinonimo in SINONIMOS.get(token, ()):
+        termos.append((_padrao_termo(sinonimo), PESO_SINONIMO))
+    return termos
 
 
 def _consulta_parece_codigo(consulta):
@@ -123,55 +149,58 @@ def _filtrar_por_estado(sinapi, estado):
     return base.dataframe_estado(estado)
 
 
-def _mascara_grupos(descricoes_norm, grupos):
-    mascara = pd.Series(True, index=descricoes_norm.index)
-    for grupo in grupos:
-        grupo_mask = pd.Series(False, index=descricoes_norm.index)
-        for termo in grupo:
-            grupo_mask |= descricoes_norm.str.contains(termo, regex=False, na=False)
-        mascara &= grupo_mask
-    return mascara
+# Descrições já sem acento, por tabela. Tirar acentos de ~15 mil descrições
+# leva ~0,2 s; como a tabela de cada estado não muda depois de carregada,
+# isso é feito uma vez só, e não a cada letra digitada.
+_LIMITE_CACHE_DESCRICOES = 6
+_cache_descricoes: dict[int, tuple[pd.DataFrame, pd.Series]] = {}
 
 
-def _pontuar_linha(codigo, descricao, grupos, consulta_norm):
-    consulta_codigo = re.sub(r"[\s.]", "", consulta_norm)
-    score = _pontuar_codigo(codigo, consulta_codigo)
+def _descricoes_normalizadas(df: pd.DataFrame) -> pd.Series:
+    chave = id(df)
+    guardado = _cache_descricoes.get(chave)
+    # Guarda a própria tabela junto, para o id não ser reaproveitado por outra.
+    if guardado is not None and guardado[0] is df:
+        return guardado[1]
+    descricoes = cast(pd.Series, df["descricao"].astype(str).map(normalizar_texto))
+    if len(_cache_descricoes) >= _LIMITE_CACHE_DESCRICOES:
+        _cache_descricoes.pop(next(iter(_cache_descricoes)))
+    _cache_descricoes[chave] = (df, descricoes)
+    return descricoes
 
-    desc_norm = normalizar_texto(descricao)
-    for grupo in grupos:
-        for termo in grupo:
-            if termo in desc_norm:
-                score += 10 + len(termo)
-                break
-    return score
+
+def _pontos_da_palavra(descricoes_norm: pd.Series, termos) -> pd.Series:
+    """
+    Pontos de cada descrição para UMA palavra digitada: o melhor entre a
+    própria palavra e seus sinônimos. Zero = a palavra não aparece.
+    """
+    pontos = pd.Series(0, index=descricoes_norm.index)
+    for padrao, peso in termos:
+        acha = descricoes_norm.str.contains(padrao, regex=True, na=False)
+        if not acha.any():
+            continue
+        achadas = cast(pd.Series, descricoes_norm[acha])
+        no_inicio = achadas.str.contains(
+            rf"^.{{0,{TAMANHO_INICIO - 1}}}?{padrao}", regex=True, na=False
+        )
+        pontos_termo = pd.Series(0, index=descricoes_norm.index)
+        pontos_termo[acha] = peso + no_inicio.astype(int) * BONUS_INICIO
+        pontos = pontos.clip(lower=pontos_termo)
+    return pontos
 
 
-def _ordenar_por_relevancia(resultados, consulta):
-    """Ordena o DataFrame filtrado com o código exato / mais próximo no topo."""
+def _ordenar_com_pontos(resultados, pontos):
+    resultados = resultados.assign(_score=pontos)
+    resultados = resultados.sort_values(by=["_score", "codigo"], ascending=[False, True])
+    return resultados.drop(columns=["_score"])
+
+
+def _ordenar_por_codigo(resultados, consulta_codigo: str):
+    """Código exato primeiro, depois prefixo, depois o número no meio."""
     if resultados.empty:
         return resultados
-    texto = consulta.strip()
-    resultados = resultados.copy()
-    if _consulta_parece_codigo(texto):
-        consulta_codigo = re.sub(r"[\s.]", "", texto)
-        resultados["_score"] = resultados["codigo"].map(
-            lambda c: _pontuar_codigo(c, consulta_codigo)
-        )
-    else:
-        tokens = tokenizar_consulta(texto)
-        consulta_norm = normalizar_texto(texto)
-        grupos = [expandir_token(t) for t in tokens]
-        resultados["_score"] = resultados.apply(
-            lambda row: _pontuar_linha(
-                row["codigo"], row["descricao"], grupos, consulta_norm
-            ),
-            axis=1,
-        )
-    resultados = pd.DataFrame(resultados).sort_values(
-        by=["_score", "codigo"],
-        ascending=[False, True],
-    )
-    return resultados.drop(columns=["_score"])
+    pontos = resultados["codigo"].map(lambda c: _pontuar_codigo(c, consulta_codigo))
+    return _ordenar_com_pontos(resultados, pontos)
 
 
 def _unidades_do_dataframe(df):
@@ -183,40 +212,47 @@ def _unidades_do_dataframe(df):
 
 def _filtrar_por_consulta(df, consulta, permitir_parcial=True):
     """
-    Filtra um DataFrame já restrito ao estado.
+    Filtra um DataFrame já restrito ao estado e devolve os resultados já
+    ordenados do mais para o menos relevante.
     Retorna (resultados, busca_parcial).
+
+    Todas as palavras digitadas (ou um sinônimo de cada) precisam aparecer.
+    Se nenhum item tiver todas, e `permitir_parcial` for verdadeiro, mostra
+    os que têm o maior número delas, marcados como busca parcial.
     """
     texto = consulta.strip()
     if not texto:
         return df.iloc[0:0].copy(), False
 
     if _consulta_parece_codigo(texto):
-        codigo_busca = re.sub(r"\s", "", texto)
+        codigo_busca = re.sub(r"[\s.]", "", texto)
         mask = df["codigo"].astype(str).str.replace(".", "", regex=False).str.contains(
             codigo_busca, regex=False, na=False
         )
-        return df[mask].copy(), False
+        return _ordenar_por_codigo(df[mask].copy(), codigo_busca), False
 
     tokens = tokenizar_consulta(texto)
     if not tokens:
         return df.iloc[0:0].copy(), False
 
-    grupos = [expandir_token(t) for t in tokens]
-    descricoes_norm = df["descricao"].astype(str).map(normalizar_texto)
+    descricoes_norm = _descricoes_normalizadas(df)
+    acertos = pd.Series(0, index=df.index)
+    pontos = pd.Series(0, index=df.index)
+    for token in tokens:
+        pontos_palavra = _pontos_da_palavra(descricoes_norm, termos_da_palavra(token))
+        acertos += (pontos_palavra > 0).astype(int)
+        pontos += pontos_palavra
 
-    mascara = _mascara_grupos(descricoes_norm, grupos)
-    resultados = df[mascara].copy()
+    mascara = acertos == len(tokens)
     parcial = False
+    if not mascara.any():
+        maior = int(acertos.max()) if len(acertos) else 0
+        if not permitir_parcial or maior == 0:
+            return df.iloc[0:0].copy(), False
+        mascara = acertos == maior
+        parcial = True
 
-    if resultados.empty and permitir_parcial:
-        mascara_parcial = pd.Series(False, index=descricoes_norm.index)
-        for grupo in grupos:
-            for termo in grupo:
-                mascara_parcial |= descricoes_norm.str.contains(termo, regex=False, na=False)
-        resultados = df[mascara_parcial].copy()
-        parcial = not resultados.empty
-
-    return resultados, parcial
+    return _ordenar_com_pontos(df[mascara].copy(), pontos[mascara]), parcial
 
 
 def obter_unidades_sinapi(sinapi, estado=None, consulta=None):
@@ -273,8 +309,6 @@ def pesquisar_sinapi(sinapi, estado, consulta, unidade=None, tipo=None, limite=2
 
     if resultados.empty:
         return vazio, "Nenhum insumo ou composição encontrada. Tente sinônimos ou menos palavras.", unidades
-
-    resultados = _ordenar_por_relevancia(resultados, texto)
 
     resultados = _filtrar_por_tipo(resultados, tipo)
     if not isinstance(resultados, pd.DataFrame) or resultados.empty:

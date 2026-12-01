@@ -9,6 +9,7 @@ from core.sinapi_busca import (
     escolher_estado_fallback_sinapi,
     obter_item_sinapi,
 )
+from core.texto_busca import contem
 
 TIPO_COMPONENTE_SINAPI = "sinapi"
 TIPO_COMPONENTE_MERCADO = "mercado"
@@ -125,13 +126,10 @@ def obter_composicao_por_id(catalogo, composicao_id):
 
 def filtrar_composicoes_catalogo(catalogo, consulta="", unidade=None):
     """Filtra composições do catálogo por texto (código/nome) e unidade."""
-    texto = str(consulta or "").strip().lower()
     alvo_un = str(unidade or "").strip().upper() if unidade else ""
     filtradas = []
     for comp in catalogo:
-        codigo = str(comp.get("codigo", "")).lower()
-        nome = str(comp.get("nome", "")).lower()
-        if texto and texto not in codigo and texto not in nome:
+        if not contem(consulta, comp.get("codigo", ""), comp.get("nome", "")):
             continue
         if alvo_un:
             un = str(comp.get("unidade", "")).strip().upper()

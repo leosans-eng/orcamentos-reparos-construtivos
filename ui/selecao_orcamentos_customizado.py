@@ -14,6 +14,7 @@ from core.orcamento_storage import (
     obter_orcamento_dict,
     renomear_orcamento,
 )
+from core.texto_busca import texto_busca
 from core.ui_prefs import (
     ORDENACAO_ATUALIZADO,
     ORDENACAO_CRIADO,
@@ -373,13 +374,13 @@ class SelecaoOrcamentosCustomizadoFrame(tk.Frame):
 
     def _preencher_lista(self, resumos):
         selecionado = self._orcamento_selecionado_id()
-        filtro = self.var_busca.get().strip().lower()
+        filtro = texto_busca(self.var_busca.get())
         for item in self.tree.get_children():
             self.tree.delete(item)
 
         for resumo in self._resumos_ordenados(resumos):
             nome = resumo.get("nome", "")
-            if filtro and filtro not in nome.lower():
+            if filtro and filtro not in texto_busca(nome):
                 continue
             self.tree.insert(
                 "",

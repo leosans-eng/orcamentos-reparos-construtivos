@@ -24,6 +24,7 @@ from core.composicoes_proprias_storage import (
     salvar_estado_previa_custos,
 )
 from core.sinapi_busca import deve_fixar_estado_sinapi, estados_com_codigo
+from core.texto_busca import contem
 from ui.icones import (
     criar_botao_inserir_prominente,
     criar_botao_ttk_com_icone,
@@ -634,17 +635,15 @@ class ComposicoesPropriasFrame(tk.Frame):
         self._atualizar_componentes()
 
     def _filtrar_composicoes(self):
-        texto = self.var_busca.get().strip().lower()
+        texto = self.var_busca.get()
         composicoes = listar(self._dados)
-        if not texto:
+        if not texto.strip():
             return composicoes
-        filtradas = []
-        for comp in composicoes:
-            codigo = str(comp.get("codigo", "")).lower()
-            nome = str(comp.get("nome", "")).lower()
-            if texto in codigo or texto in nome:
-                filtradas.append(comp)
-        return filtradas
+        return [
+            comp
+            for comp in composicoes
+            if contem(texto, comp.get("codigo", ""), comp.get("nome", ""))
+        ]
 
     def _carregar_composicao_na_edicao(self, composicao_id):
         comp = obter_por_id(composicao_id, self._dados)

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from tkinter import ttk
 
 from app_paths import icon_path
+from core.texto_busca import texto_busca
 
 COR_BORDA_PADRAO = "#006699"
 COR_BORDA_HOVER = "#004466"
@@ -1330,7 +1331,7 @@ class CampoListaPesquisavel(tk.Frame):
     def _normalizar_texto(self, texto: str) -> str:
         if self._normalizar is not None:
             return self._normalizar(texto)
-        return (texto or "").casefold()
+        return texto_busca(texto)  # ignora acentos e maiúsculas
 
     def _consulta_filtro(self) -> str:
         return self._normalizar_texto(self.var.get().strip())

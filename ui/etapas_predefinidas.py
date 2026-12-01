@@ -17,6 +17,7 @@ from core.etapas_predefinidas_storage import (
     obter_cache_catalogo,
     obter_por_id,
 )
+from core.texto_busca import contem
 from ui.icones import (
     criar_botao_inserir_prominente,
     criar_botao_ttk_com_icone,
@@ -361,11 +362,11 @@ class EtapasPredefinidasFrame(tk.Frame):
             self.label_referencia.config(text=self._texto_referencia())
 
     def _filtrar_etapas(self):
-        texto = self.var_busca.get().strip().lower()
+        texto = self.var_busca.get()
         etapas = listar(self._dados)
-        if not texto:
+        if not texto.strip():
             return etapas
-        return [e for e in etapas if texto in str(e.get("nome", "")).lower()]
+        return [e for e in etapas if contem(texto, e.get("nome", ""))]
 
     def _atualizar_lista_etapas(self):
         self._suprimir_selecao = True

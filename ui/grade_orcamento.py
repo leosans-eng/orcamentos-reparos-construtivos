@@ -3,6 +3,7 @@ from tkinter import ttk
 from typing import Literal
 
 from core.orcamento_customizado import TIPO_GRUPO
+from core.texto_busca import texto_busca
 from ui.icones import criar_icone_svg
 from ui.temas import cores_grade, cores_tema
 from ui.widgets import vincular_tooltip
@@ -614,7 +615,8 @@ class GradeOrcamento(tk.Frame):
 
     def aplicar_filtro(self, texto: str | None):
         """Filtra linhas por código/descrição/número; etapas acompanham itens encontrados."""
-        consulta = (texto or "").strip().casefold()
+        # Sem acento e sem diferença de maiúsculas: "AGUA" encontra "ÁGUA".
+        consulta = texto_busca(texto)
         self._filtro = consulta
         if self._marcador_drop is not None:
             self._remover_marcador_drop()
@@ -638,9 +640,9 @@ class GradeOrcamento(tk.Frame):
         for indice, linha in enumerate(self._linhas):
             meta = linha["meta"]
             vals = linha.get("valores") or {}
-            desc = str(vals.get("descricao", "")).casefold()
-            codigo = str(vals.get("codigo", "")).casefold()
-            num = str(vals.get("item", "")).casefold()
+            desc = texto_busca(vals.get("descricao", ""))
+            codigo = texto_busca(vals.get("codigo", ""))
+            num = texto_busca(vals.get("item", ""))
             if meta.get("tipo") == TIPO_GRUPO:
                 if consulta in desc or consulta in num:
                     mostrar.add(indice)

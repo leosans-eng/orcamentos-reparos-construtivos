@@ -46,6 +46,7 @@ from core.sinapi_busca import (
     pesquisar_sinapi,
     tipo_sinapi_para_filtro,
 )
+from core.texto_busca import contem, texto_busca
 from ui.calculadora import abrir_calculadora
 from ui.dialogo_previa_composicao import DialogoPreviaComposicao
 from ui.dialogo_selecionar_modelo_planilha import DialogoSelecionarModeloPlanilha
@@ -469,28 +470,28 @@ class DialogoNovaEtapa(tk.Toplevel):
         texto = (texto or "").strip()
         if not texto or texto == ETAPA_EM_BRANCO:
             return None
-        texto_fold = texto.casefold()
+        texto_fold = texto_busca(texto)
         for nome, etapa in self._modelos_por_nome.items():
-            if nome.casefold() == texto_fold:
+            if texto_busca(nome) == texto_fold:
                 return etapa
         comeca = [
             (nome, etapa)
             for nome, etapa in self._modelos_por_nome.items()
-            if nome.casefold().startswith(texto_fold)
+            if texto_busca(nome).startswith(texto_fold)
         ]
         if len(comeca) == 1:
             return comeca[0][1]
-        contem = [
+        contidos = [
             (nome, etapa)
             for nome, etapa in self._modelos_por_nome.items()
-            if texto_fold in nome.casefold()
+            if texto_fold in texto_busca(nome)
         ]
-        if len(contem) == 1:
-            return contem[0][1]
+        if len(contidos) == 1:
+            return contidos[0][1]
         if comeca:
             return comeca[0][1]
-        if contem:
-            return contem[0][1]
+        if contidos:
+            return contidos[0][1]
         return None
 
     def _confirmar(self):
@@ -1229,16 +1230,14 @@ class DialogoBuscaComposicaoPropria(tk.Toplevel):
         return estado_do_combo(self.combo_estado.get())
 
     def _filtrar_catalogo(self):
-        texto = self.var_busca.get().strip().lower()
-        if not texto:
+        texto = self.var_busca.get()
+        if not texto.strip():
             return list(self.catalogo)
-        filtradas = []
-        for comp in self.catalogo:
-            codigo = str(comp.get("codigo", "")).lower()
-            nome = str(comp.get("nome", "")).lower()
-            if texto in codigo or texto in nome:
-                filtradas.append(comp)
-        return filtradas
+        return [
+            comp
+            for comp in self.catalogo
+            if contem(texto, comp.get("codigo", ""), comp.get("nome", ""))
+        ]
 
     def _atualizar_lista(self, _event=None):
         from core.composicoes_proprias import calcular_custo_unitario

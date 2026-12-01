@@ -47,6 +47,7 @@ from core.area_comum_anomalias import (
     salvar_catalogo,
     semear_etapas_orcamento_fixas,
 )
+from core.texto_busca import texto_busca
 from ui.icones import criar_botao_ttk_com_icone
 from ui.temas import aplicar_chrome_dialogo, texto_contraste
 from ui.widgets import (
@@ -706,12 +707,12 @@ class DialogoSelecionarEtapaPredefinida(tk.Toplevel):
         focar_entrada_apos_exibir(entrada_filtro)
 
     def _popular(self):
-        consulta = (self.var_filtro.get() or "").casefold().strip()
+        consulta = texto_busca(self.var_filtro.get())
         self.lista.delete(0, "end")
         self._visiveis = []
         for etapa in self._etapas:
             nome = etapa.get("nome") or "(sem nome)"
-            if consulta and consulta not in str(nome).casefold():
+            if consulta and consulta not in texto_busca(nome):
                 continue
             self._visiveis.append(etapa)
             self.lista.insert("end", nome)

@@ -25,6 +25,7 @@ from core.ui_prefs import (
 from ui.dialogo_importar_i9 import DialogoImportarI9
 from ui.icones import (
     criar_botao_ttk_com_icone,
+    criar_icone_svg,
     criar_label_icone,
     definir_estado_botao_icone,
 )
@@ -267,6 +268,11 @@ class SelecaoOrcamentosCustomizadoFrame(tk.Frame):
         self.tree.bind("<Double-1>", self._ao_duplo_clique)
         self.tree.bind("<Return>", self._ao_duplo_clique)
         self.tree.bind("<<TreeviewSelect>>", self._ao_selecionar)
+        self.tree.bind("<Button-3>", self._ao_botao_direito)
+        # Atalhos como no Windows Explorer. O Delete passa pela mesma pergunta
+        # do botão Excluir (que só libera a confirmação depois de 5 segundos).
+        self.tree.bind("<F2>", lambda _e: self._atalho(self._renomear_selecionado))
+        self.tree.bind("<Delete>", lambda _e: self._atalho(self._excluir_selecionado))
         self._atualizar_rotulos_ordenacao()
 
         self._lista_fingerprint = None
@@ -311,6 +317,86 @@ class SelecaoOrcamentosCustomizadoFrame(tk.Frame):
     def _ao_duplo_clique(self, _event=None):
         if self._orcamento_selecionado_id():
             self._abrir_selecionado()
+
+    def _atalho(self, acao):
+        """F2/Delete só agem com um orçamento selecionado (sem aviso se não houver)."""
+        if self._orcamento_selecionado_id():
+            acao()
+        return "break"
+
+    def _ao_botao_direito(self, event):
+        """Menu com as ações do orçamento clicado (copiar, editar nome, excluir)."""
+        linha = self.tree.identify_row(event.y)
+        if not linha:
+            return None
+        self.tree.selection_set(linha)
+        self.tree.focus(linha)
+        self.tree.focus_set()
+
+        cores = self._cores
+        estilos = self._estilos
+        menu = tk.Menu(
+            self,
+            tearoff=0,
+            bg=cores.fundo_cartao,
+            fg=cores.texto,
+            activebackground=cores.fundo_destaque,
+            activeforeground=cores.titulo,
+            relief="solid",
+            bd=1,
+            font=("Segoe UI", 9),
+        )
+        # As imagens precisam de uma referência viva enquanto o menu existe.
+        menu._icones = []
+
+        def item(texto, nome_icone, cor_icone, comando, *, cor_texto=None, atalho="", negrito=False):
+            icone = criar_icone_svg(menu, nome_icone, altura=16, cor=cor_icone)
+            menu._icones.append(icone)
+            opcoes = {}
+            if cor_texto:
+                opcoes = {"foreground": cor_texto, "activeforeground": cor_texto}
+            if negrito:
+                opcoes["font"] = ("Segoe UI", 9, "bold")
+            menu.add_command(
+                label=f"  {texto}",
+                image=icone,
+                compound="left",
+                command=comando,
+                accelerator=atalho,
+                **opcoes,
+            )
+
+        # "Abrir" em negrito: é o que o duplo clique faz (padrão do Windows).
+        item(
+            "Abrir",
+            "folder-open-outline",
+            estilos.icone,
+            self._abrir_selecionado,
+            atalho="Enter",
+            negrito=True,
+        )
+        item("Copiar orçamento", "copy-outline", estilos.icone, self._copiar_selecionado)
+        item(
+            "Editar nome",
+            "pencil",
+            estilos.icone_editar,
+            self._renomear_selecionado,
+            atalho="F2",
+        )
+        menu.add_separator()
+        item(
+            "Excluir",
+            "trash-outline",
+            estilos.icone_excluir,
+            self._excluir_selecionado,
+            cor_texto=cores.perigo,
+            atalho="Delete",
+        )
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
 
     def _abrir_selecionado(self):
         orcamento_id = self._orcamento_selecionado_id()

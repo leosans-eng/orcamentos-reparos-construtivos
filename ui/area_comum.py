@@ -4869,6 +4869,12 @@ class AreaComumFrame(tk.Frame):
             if escolha is None:
                 return
             substituir = bool(escolha)
+        elif not messagebox.askyesno(
+            "Salvar em Orçamentos Customizados",
+            "Deseja salvar o presente orçamento no módulo de Orçamentos Customizados?",
+            parent=self.winfo_toplevel(),
+        ):
+            return
         try:
             if substituir and registro is not None:
                 self.orcamento.id = str(registro.get("id") or self._orcamento_customizado_id)

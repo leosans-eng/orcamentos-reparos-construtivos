@@ -1068,6 +1068,91 @@ def vincular_tooltip(widget, texto):
     widget.bind("<Leave>", _esconder)
 
 
+class DicaAoParar:
+    """Dica ao lado do mouse, mostrada só depois que ele para.
+
+    Pensada para tabelas: passar o mouse por cima não faz dicas piscarem, e a
+    dica surge onde o mouse parou (não onde entrou). Depois de aparecer, fica
+    fixa até o mouse sair do alvo. `chave` identifica o alvo (célula, widget).
+    """
+
+    ESPERA_MS = 120
+
+    def __init__(self, dono: tk.Misc):
+        self._dono = dono
+        self._janela: tk.Toplevel | None = None
+        self._after = None
+        self.chave = None
+
+    @property
+    def visivel(self) -> bool:
+        return self._janela is not None
+
+    def agendar(self, texto: str, x_root: int, y_root: int, chave=None) -> None:
+        if chave != self.chave:
+            self.esconder()
+            self.chave = chave
+        elif self._janela is not None:
+            return  # já aparecendo neste alvo
+        self._cancelar_espera()
+        x, y = x_root + 14, y_root + 18
+        try:
+            self._after = self._dono.after(
+                self.ESPERA_MS, lambda: self._mostrar(texto, x, y)
+            )
+        except tk.TclError:
+            self._after = None
+
+    def esconder(self, _event=None) -> None:
+        self._cancelar_espera()
+        if self._janela is not None:
+            try:
+                self._janela.destroy()
+            except tk.TclError:
+                pass
+            self._janela = None
+        self.chave = None
+
+    def _cancelar_espera(self) -> None:
+        if self._after is not None:
+            try:
+                self._dono.after_cancel(self._after)
+            except (tk.TclError, ValueError):
+                pass
+            self._after = None
+
+    def _mostrar(self, texto: str, x: int, y: int) -> None:
+        self._after = None
+        try:
+            janela = tk.Toplevel(self._dono)
+        except tk.TclError:
+            return
+        janela.wm_overrideredirect(True)
+        try:
+            janela.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        tk.Label(
+            janela,
+            text=texto,
+            background="#ffffe0",
+            foreground="#000000",
+            relief="solid",
+            borderwidth=1,
+            font=("Arial", 9),
+            padx=6,
+            pady=3,
+            justify="left",
+        ).pack()
+        janela.update_idletasks()
+        area = _obter_area_util_tela(self._dono.winfo_toplevel())
+        x, y = _limitar_posicao_a_area(
+            x, y, janela.winfo_reqwidth(), janela.winfo_reqheight(), area
+        )
+        janela.wm_geometry(f"+{x}+{y}")
+        self._janela = janela
+
+
 def criar_barra_modulo(
     parent,
     titulo,

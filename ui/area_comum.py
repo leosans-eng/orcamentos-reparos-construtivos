@@ -97,6 +97,7 @@ from ui.temas import cores_grade, cores_tema, estilos_botao
 from ui.widgets import (
     PLACEHOLDER_ESTADO,
     CampoListaPesquisavel,
+    DicaAoParar,
     criar_barra_modulo,
     estado_do_combo,
     formatar_decimal_br,
@@ -292,6 +293,7 @@ class AreaComumFrame(tk.Frame):
         self._destaque_mouse = None
         self._destaque_foco = None
         self._entradas_caracteristicas: set = set()
+        self._dica_aba2 = None  # criada em _montar (precisa do widget)
         self._perguntando_uf = False
         self._aplicando_historico = False
         self._caminho_arquivo = None
@@ -890,6 +892,7 @@ class AreaComumFrame(tk.Frame):
                                    stretch=False)
         self.tree_anomalias.bind("<Button-1>", self._ao_clique_percentual_anomalia, add="+")
         self.tree_anomalias.bind("<Double-1>", self._ao_duplo_clique_anomalia)
+        self._dica_aba2 = DicaAoParar(self.tree_anomalias)
         self.tree_anomalias.bind("<Motion>", self._ao_mover_tree_anomalias)
         self.tree_anomalias.bind("<Leave>", self._ao_sair_tree_anomalias)
         self.tree_anomalias.bind("<MouseWheel>", self._esconder_dica_anomalia, add="+")
@@ -1162,6 +1165,8 @@ class AreaComumFrame(tk.Frame):
             on_reordenar_etapa=self._ao_reordenar_etapa_arraste,
             on_menu_contexto=self._ao_menu_contexto_grade,
             on_previa_composicao=self._abrir_previa_composicao,
+            # Etapas de anomalia seguem o nome da aba 2 e não podem ser renomeadas.
+            grupo_renomeavel=lambda grupo_id: not self._grupo_eh_anomalia(grupo_id),
         )
         self.grade.pack(fill="both", expand=True)
         # Quando a grade aparece (troca de aba ou volta ao módulo), redesenha
@@ -3084,19 +3089,10 @@ class AreaComumFrame(tk.Frame):
             coluna = self.tree_anomalias.identify_column(event.x)
         except tk.TclError:
             linha, coluna = "", ""
-        alvo = (linha, coluna) if dica else None
-        if alvo == getattr(self, "_dica_anomalia_alvo", None):
-            return
-        self._esconder_dica_anomalia()
-        self._dica_anomalia_alvo = alvo
         if not dica:
+            self._dica_aba2.esconder()
             return
-        self._dica_anomalia_after = self.after(
-            120,
-            lambda texto=dica, x=event.x_root + 14, y=event.y_root + 18, celula=alvo: (
-                self._mostrar_dica_anomalia(texto, x, y, celula)
-            ),
-        )
+        self._dica_aba2.agendar(dica, event.x_root, event.y_root, (linha, coluna))
 
     def _ao_sair_tree_anomalias(self, event):
         largura = self.tree_anomalias.winfo_width()
@@ -3106,53 +3102,8 @@ class AreaComumFrame(tk.Frame):
         self.tree_anomalias.configure(cursor="")
         self._esconder_dica_anomalia()
 
-    def _mostrar_dica_anomalia(self, texto, x, y, celula):
-        self._dica_anomalia_after = None
-        if celula != getattr(self, "_dica_anomalia_alvo", None):
-            return
-        from ui.widgets import _limitar_posicao_a_area, _obter_area_util_tela
-
-        janela = tk.Toplevel(self.tree_anomalias)
-        janela.wm_overrideredirect(True)
-        try:
-            janela.attributes("-topmost", True)
-        except tk.TclError:
-            pass
-        tk.Label(
-            janela,
-            text=texto,
-            background="#ffffe0",
-            foreground="#000000",
-            relief="solid",
-            borderwidth=1,
-            font=("Arial", 9),
-            padx=6,
-            pady=3,
-        ).pack()
-        janela.update_idletasks()
-        largura = janela.winfo_reqwidth()
-        altura = janela.winfo_reqheight()
-        area = _obter_area_util_tela(self.winfo_toplevel())
-        x, y = _limitar_posicao_a_area(x, y, largura, altura, area)
-        janela.wm_geometry(f"+{x}+{y}")
-        self._dica_anomalia_janela = janela
-
     def _esconder_dica_anomalia(self, _event=None):
-        after_id = getattr(self, "_dica_anomalia_after", None)
-        if after_id is not None:
-            try:
-                self.after_cancel(after_id)
-            except tk.TclError:
-                pass
-            self._dica_anomalia_after = None
-        janela = getattr(self, "_dica_anomalia_janela", None)
-        if janela is not None:
-            try:
-                janela.destroy()
-            except tk.TclError:
-                pass
-            self._dica_anomalia_janela = None
-        self._dica_anomalia_alvo = None
+        self._dica_aba2.esconder()
 
     def _limpar_selecao_anomalias(self, _event=None):
         tree = getattr(self, "tree_anomalias", None)

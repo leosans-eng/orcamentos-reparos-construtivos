@@ -6,7 +6,7 @@ from core.orcamento_customizado import TIPO_GRUPO
 from core.texto_busca import texto_busca
 from ui.icones import criar_icone_svg
 from ui.temas import cores_grade, cores_tema
-from ui.widgets import vincular_tooltip
+from ui.widgets import DicaAoParar, vincular_tooltip
 
 TkAnchor = Literal["nw", "n", "ne", "w", "center", "e", "sw", "s", "se"]
 Coluna = tuple[str, str, int, TkAnchor, int]
@@ -42,6 +42,7 @@ class GradeOrcamento(tk.Frame):
         on_reordenar_etapa=None,
         on_menu_contexto=None,
         on_previa_composicao=None,
+        grupo_renomeavel=None,
     ):
         cores = cores_tema(parent)
         super().__init__(parent, bg=cores.fundo)
@@ -56,6 +57,10 @@ class GradeOrcamento(tk.Frame):
         self.on_reordenar_etapa = on_reordenar_etapa
         self.on_menu_contexto = on_menu_contexto
         self.on_previa_composicao = on_previa_composicao
+        # grupo_renomeavel(grupo_id) -> bool: etapas cujo nome não pode ser
+        # trocado (ex.: geradas por anomalia) não mostram "Alterar descrição".
+        self.grupo_renomeavel = grupo_renomeavel
+        self._dica = DicaAoParar(self)
         self._icone_previa = None
         self._linhas = []
         self._selecao_metas: list[dict] = []
@@ -300,6 +305,7 @@ class GradeOrcamento(tk.Frame):
         self._atualizar_scrollregion()
 
     def limpar(self):
+        self._dica.esconder()
         self._encerrar_edicao_inline(descartar=True)
         self._encerrar_arraste(limpar_apenas=True)
         if self._frame_construcao is None:
@@ -408,6 +414,7 @@ class GradeOrcamento(tk.Frame):
         cor_texto = cg.composicao if estilo == "composicao" else cg.texto
 
         widgets = {}
+        dicas = []  # (widget, texto) das células que mudam com duplo clique
         for col, (chave, _titulo, largura_min, anchor, peso) in enumerate(COLUNAS):
             texto = valores.get(chave, "")
             if chave == "descricao":
@@ -425,8 +432,10 @@ class GradeOrcamento(tk.Frame):
                 )
                 lbl.grid(row=0, column=col, sticky="nsew", padx=(0, 1))
                 widgets["lbl_descricao"] = lbl
+                if estilo == "grupo" and self._grupo_pode_renomear(meta):
+                    dicas.append((lbl, "Alterar descrição"))
                 if estilo == "grupo":
-                    lbl.config(cursor="hand2")
+                    lbl.config(cursor="hand2" if self._grupo_pode_renomear(meta) else "")
                     lbl.bind(
                         "<Double-1>",
                         lambda _e, m=meta, l=lbl: self._iniciar_edicao_nome_grupo(m, l),
@@ -445,6 +454,8 @@ class GradeOrcamento(tk.Frame):
                 )
                 lbl.grid(row=0, column=col, sticky="nsew", padx=(0, 1))
                 lbl.bind("<Double-1>", lambda _e, m=meta: self._duplo_clique_codigo(m))
+                if self.on_duplo_clique_codigo is not None:
+                    dicas.append((lbl, "Alterar código"))
             elif chave == "item" and estilo == "grupo":
                 cursor_item = "fleur" if self.on_reordenar_etapa else "hand2"
                 texto_item = f"⠿ {texto}" if self.on_reordenar_etapa else texto
@@ -498,6 +509,8 @@ class GradeOrcamento(tk.Frame):
                 )
                 lbl.grid(row=0, column=col, sticky="nsew", padx=(0, 1))
                 lbl.bind("<Double-1>", lambda _e, m=meta: self._duplo_clique_qtd(m))
+                if self.on_duplo_clique_qtd is not None:
+                    dicas.append((lbl, "Alterar quantitativo"))
                 widgets["lbl_quantidade"] = lbl
             elif (
                 chave == "tipo_ic"
@@ -562,9 +575,29 @@ class GradeOrcamento(tk.Frame):
             self._vincular_selecao(filho, idx)
             self._vincular_tecla_delete(filho)
             filho.bind("<MouseWheel>", self._on_mousewheel)
+        for lbl, texto_dica in dicas:
+            self._vincular_dica(lbl, texto_dica)
         lupa = widgets.get("lbl_previa")
         if lupa is not None:
             self._vincular_previa_composicao(lupa, meta)
+
+    def _grupo_pode_renomear(self, meta) -> bool:
+        if self.on_salvar_nome_grupo is None and self.on_duplo_clique_descricao_grupo is None:
+            return False
+        if self.grupo_renomeavel is None:
+            return True
+        return bool(self.grupo_renomeavel(meta.get("id")))
+
+    def _vincular_dica(self, widget, texto):
+        """Dica ao parar o mouse; some ao sair, clicar ou rolar."""
+        widget.bind(
+            "<Motion>",
+            lambda e, w=widget: self._dica.agendar(texto, e.x_root, e.y_root, w),
+            add="+",
+        )
+        widget.bind("<Leave>", self._dica.esconder, add="+")
+        widget.bind("<ButtonPress>", self._dica.esconder, add="+")
+        widget.bind("<MouseWheel>", self._dica.esconder, add="+")
 
     def _vincular_selecao(self, widget, indice_linha):
         widget.bind(

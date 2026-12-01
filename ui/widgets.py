@@ -1011,17 +1011,45 @@ def _limitar_posicao_a_area(x, y, largura, altura, area, margem=4):
     return x, y
 
 
+# Tempo com o mouse parado antes de uma dica aparecer. Vale para todas as
+# dicas do programa: quem só passa o mouse não vê nada piscando.
+ESPERA_DICA_MS = 200
+
+
 def vincular_tooltip(widget, texto):
-    """Exibe texto ao passar o mouse (tooltip simples, no mesmo monitor).
+    """Exibe texto quando o mouse para sobre o widget (no mesmo monitor).
 
-    ``texto`` pode ser uma função, chamada a cada exibição (texto que muda).
+    A dica aparece centralizada embaixo do widget, depois de ``ESPERA_DICA_MS``
+    sem o mouse se mexer. ``texto`` pode ser uma função, chamada a cada
+    exibição (texto que muda).
     """
-    estado = {"janela": None}
+    estado = {"janela": None, "after": None}
 
-    def _mostrar(_event):
+    def _cancelar_espera():
+        if estado["after"] is not None:
+            try:
+                widget.after_cancel(estado["after"])
+            except (tk.TclError, ValueError):
+                pass
+            estado["after"] = None
+
+    def _agendar(_event=None):
         if estado["janela"] is not None:
             return
-        janela = tk.Toplevel(widget)
+        _cancelar_espera()
+        try:
+            estado["after"] = widget.after(ESPERA_DICA_MS, _mostrar)
+        except tk.TclError:
+            estado["after"] = None
+
+    def _mostrar():
+        estado["after"] = None
+        if estado["janela"] is not None:
+            return
+        try:
+            janela = tk.Toplevel(widget)
+        except tk.TclError:
+            return  # o widget foi destruído durante a espera
         janela.wm_overrideredirect(True)
         try:
             janela.attributes("-topmost", True)
@@ -1056,7 +1084,8 @@ def vincular_tooltip(widget, texto):
         janela.wm_geometry(f"+{x}+{y}")
         estado["janela"] = janela
 
-    def _esconder(_event):
+    def _esconder(_event=None):
+        _cancelar_espera()
         if estado["janela"] is not None:
             try:
                 estado["janela"].destroy()
@@ -1064,8 +1093,13 @@ def vincular_tooltip(widget, texto):
                 pass
             estado["janela"] = None
 
-    widget.bind("<Enter>", _mostrar)
+    widget.bind("<Enter>", _agendar)
+    widget.bind("<Motion>", _agendar, add="+")
     widget.bind("<Leave>", _esconder)
+    # Clicar esconde a dica. O botão esquerdo tem ligação própria porque o Tk
+    # só chama a mais específica (<ButtonPress-1> ganha de <ButtonPress>).
+    widget.bind("<ButtonPress>", _esconder, add="+")
+    widget.bind("<ButtonPress-1>", _esconder, add="+")
 
 
 class DicaAoParar:
@@ -1076,7 +1110,7 @@ class DicaAoParar:
     fixa até o mouse sair do alvo. `chave` identifica o alvo (célula, widget).
     """
 
-    ESPERA_MS = 120
+    ESPERA_MS = ESPERA_DICA_MS
 
     def __init__(self, dono: tk.Misc):
         self._dono = dono

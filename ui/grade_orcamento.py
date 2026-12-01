@@ -6,7 +6,7 @@ from core.orcamento_customizado import TIPO_GRUPO
 from core.texto_busca import texto_busca
 from ui.icones import criar_icone_svg
 from ui.temas import cores_grade, cores_tema
-from ui.widgets import DicaAoParar, vincular_tooltip
+from ui.widgets import DicaAoParar
 
 TkAnchor = Literal["nw", "n", "ne", "w", "center", "e", "sw", "s", "se"]
 Coluna = tuple[str, str, int, TkAnchor, int]
@@ -433,7 +433,7 @@ class GradeOrcamento(tk.Frame):
                 lbl.grid(row=0, column=col, sticky="nsew", padx=(0, 1))
                 widgets["lbl_descricao"] = lbl
                 if estilo == "grupo" and self._grupo_pode_renomear(meta):
-                    dicas.append((lbl, "Alterar descrição"))
+                    dicas.append((lbl, "Duplo clique para alterar a descrição"))
                 if estilo == "grupo":
                     lbl.config(cursor="hand2" if self._grupo_pode_renomear(meta) else "")
                     lbl.bind(
@@ -455,7 +455,7 @@ class GradeOrcamento(tk.Frame):
                 lbl.grid(row=0, column=col, sticky="nsew", padx=(0, 1))
                 lbl.bind("<Double-1>", lambda _e, m=meta: self._duplo_clique_codigo(m))
                 if self.on_duplo_clique_codigo is not None:
-                    dicas.append((lbl, "Alterar código"))
+                    dicas.append((lbl, "Duplo clique para alterar o código"))
             elif chave == "item" and estilo == "grupo":
                 cursor_item = "fleur" if self.on_reordenar_etapa else "hand2"
                 texto_item = f"⠿ {texto}" if self.on_reordenar_etapa else texto
@@ -476,10 +476,10 @@ class GradeOrcamento(tk.Frame):
                     lambda _e, m=meta: self._duplo_clique_item_grupo(m),
                 )
                 if self.on_reordenar_etapa:
-                    vincular_tooltip(
+                    dicas.append((
                         lbl,
                         "Arraste para reordenar a etapa\nDuplo clique: escolher posição",
-                    )
+                    ))
             elif chave == "item":
                 lbl = tk.Label(
                     frame,
@@ -494,7 +494,7 @@ class GradeOrcamento(tk.Frame):
                 )
                 lbl.grid(row=0, column=col, sticky="nsew", padx=(10, 1))
                 if self.on_reordenar_item:
-                    vincular_tooltip(lbl, "Arraste para reordenar o item")
+                    dicas.append((lbl, "Arraste para reordenar o item"))
             elif chave == "quantidade" and estilo != "grupo" and texto:
                 lbl = tk.Label(
                     frame,
@@ -510,7 +510,7 @@ class GradeOrcamento(tk.Frame):
                 lbl.grid(row=0, column=col, sticky="nsew", padx=(0, 1))
                 lbl.bind("<Double-1>", lambda _e, m=meta: self._duplo_clique_qtd(m))
                 if self.on_duplo_clique_qtd is not None:
-                    dicas.append((lbl, "Alterar quantitativo"))
+                    dicas.append((lbl, "Duplo clique para alterar o quantitativo"))
                 widgets["lbl_quantidade"] = lbl
             elif (
                 chave == "tipo_ic"
@@ -631,7 +631,7 @@ class GradeOrcamento(tk.Frame):
         widget.bind("<ButtonPress-1>", ao_pressionar)
         widget.bind("<B1-Motion>", lambda _e: "break")
         widget.bind("<ButtonRelease-1>", ao_soltar)
-        vincular_tooltip(widget, tooltip)
+        self._vincular_dica(widget, tooltip)
 
     def _ao_botao_direito(self, indice_linha, event):
         if indice_linha < 0 or indice_linha >= len(self._linhas):
@@ -853,6 +853,7 @@ class GradeOrcamento(tk.Frame):
         return None
 
     def _ao_pressionar_linha(self, indice_linha, event):
+        self._dica.esconder()
         if self._edicao is not None:
             return
         if indice_linha < 0 or indice_linha >= len(self._linhas):

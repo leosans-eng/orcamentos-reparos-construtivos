@@ -1,3 +1,4 @@
+import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -267,7 +268,16 @@ class DialogoConfiguracoes(tk.Toplevel):
         secao_inner = tk.Frame(secao, bg=cartao, padx=14, pady=12)
         secao_inner.pack(fill="x")
 
-        self._titulo_secao(secao_inner, "server", "Base SINAPI", cores)
+        self._montar_secao_servidor_sinapi(painel, cores, estilos, antes_de=secao)
+
+        self._titulo_secao(secao_inner, "server", "Base SINAPI neste computador", cores, pady_baixo=4)
+        tk.Label(
+            secao_inner,
+            text="Usada nos orçamentos. É atualizada sozinha pelo site da Caixa.",
+            font=("Arial", 8),
+            fg=cores.texto_suave,
+            bg=cartao,
+        ).pack(anchor="w", pady=(0, 8))
 
         linha_acao = tk.Frame(secao_inner, bg=cartao)
         linha_acao.pack(fill="x")
@@ -446,6 +456,100 @@ class DialogoConfiguracoes(tk.Toplevel):
                 self._traces.append((variavel, trace_id))
 
         self._atualizar_status()
+
+    def _montar_secao_servidor_sinapi(self, painel, cores, estilos, *, antes_de):
+        """Situação do servidor da SINAPI (consulta e histórico de preços)."""
+        cartao = cores.fundo_cartao
+        secao = tk.Frame(painel, bg=cartao, highlightbackground=cores.borda_suave, highlightthickness=1)
+        # Fica acima da seção da base deste computador, que já foi posicionada.
+        secao.pack(fill="x", pady=(0, 12), before=antes_de)
+        inner = tk.Frame(secao, bg=cartao, padx=14, pady=12)
+        inner.pack(fill="x")
+
+        self._titulo_secao(inner, "cloud-download-outline", "Servidor da SINAPI", cores, pady_baixo=4)
+        tk.Label(
+            inner,
+            text="Usado na Consulta SINAPI: pesquisa e histórico de preços.",
+            font=("Arial", 8),
+            fg=cores.texto_suave,
+            bg=cartao,
+        ).pack(anchor="w", pady=(0, 8))
+
+        linha = tk.Frame(inner, bg=cartao)
+        linha.pack(fill="x")
+        self._btn_testar_servidor = criar_botao_ttk_com_icone(
+            linha,
+            texto="Testar conexão",
+            nome_icone="sync-outline",
+            command=self._testar_servidor_sinapi,
+            estilo=estilos.compacto,
+            cor_icone=cores.titulo,
+            refs=self._refs_icones,
+        )
+        self._btn_testar_servidor.pack(side="left")
+
+        quadro = tk.Frame(linha, bg=cartao)
+        quadro.pack(side="left", padx=(18, 0), fill="x", expand=True)
+        linha_status = tk.Frame(quadro, bg=cartao)
+        linha_status.pack(anchor="w")
+        self._quadrado_servidor = tk.Frame(linha_status, width=8, height=8, bg=cores.texto_suave)
+        self._quadrado_servidor.pack(side="left", padx=(0, 6))
+        self._lbl_servidor = tk.Label(
+            linha_status, text="Conectando…", font=("Arial", 9, "bold"), fg=cores.texto, bg=cartao
+        )
+        self._lbl_servidor.pack(side="left")
+        self._lbl_servidor_detalhe = tk.Label(
+            quadro, text="", font=("Arial", 8), fg=cores.texto_suave, bg=cartao,
+            wraplength=230, justify="left",
+        )
+        self._lbl_servidor_detalhe.pack(anchor="w")
+
+        self._testar_servidor_sinapi(forcar=False)
+
+    def _testar_servidor_sinapi(self, forcar=True):
+        from core.sinapi_api import get_cliente_sinapi_api, rotulo_mes
+
+        cores = self._cores
+        self._quadrado_servidor.config(bg=cor_estado_sinapi("andamento", cores))
+        self._lbl_servidor.config(text="Conectando…")
+        self._lbl_servidor_detalhe.config(text="")
+        definir_estado_botao_icone(self._btn_testar_servidor, "disabled")
+        cliente = get_cliente_sinapi_api()
+
+        def mostrar(meses, erro):
+            try:
+                if not self.winfo_exists():
+                    return
+            except tk.TclError:
+                return
+            definir_estado_botao_icone(self._btn_testar_servidor, "normal")
+            if erro is not None:
+                self._quadrado_servidor.config(bg=cor_estado_sinapi("erro", cores))
+                self._lbl_servidor.config(text="Sem conexão")
+                self._lbl_servidor_detalhe.config(
+                    text=f"{erro} A Consulta SINAPI usa a base deste computador enquanto isso."
+                )
+                return
+            if not meses:
+                self._quadrado_servidor.config(bg=cor_estado_sinapi("atencao", cores))
+                self._lbl_servidor.config(text="Conectado, mas sem meses carregados")
+                return
+            self._quadrado_servidor.config(bg=cor_estado_sinapi("ok", cores))
+            self._lbl_servidor.config(text=f"Conectado · referência {rotulo_mes(meses[-1])}")
+            quantidade = "1 mês" if len(meses) == 1 else f"{len(meses)} meses"
+            self._lbl_servidor_detalhe.config(
+                text=f"Histórico: {rotulo_mes(meses[0])} a {rotulo_mes(meses[-1])} ({quantidade})"
+            )
+
+        def trabalho():
+            try:
+                mostrar_args = (cliente.referencias(forcar=forcar), None)
+            except Exception as exc:  # mostrado ao usuário na própria seção
+                mostrar_args = (None, exc)
+            self.ctx._agendar_na_janela(lambda: mostrar(*mostrar_args))
+
+        self.ctx.iniciar_consumo_fila_ui()
+        threading.Thread(target=trabalho, daemon=True).start()
 
     def _titulo_secao(self, parent, nome_icone, texto, cores, *, pady_baixo=10):
         criar_label_icone(

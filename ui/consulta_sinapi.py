@@ -1,7 +1,15 @@
 import os
+import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from core.sinapi_api import (
+    REGIME_PADRAO_ROTULO,
+    REGIMES,
+    SinapiApiErro,
+    get_cliente_sinapi_api,
+    rotulo_mes,
+)
 from core.sinapi_busca import (
     TIPO_TODOS,
     VALORES_FILTRO_TIPO,
@@ -11,6 +19,7 @@ from core.sinapi_busca import (
     tipo_sinapi_para_filtro,
 )
 from core.sinapi_loader import obter_xlsx_sinapi_referencia_mais_recente
+from ui.grafico_historico import GraficoHistorico
 from ui.icones import carregar_png_icone, criar_label_icone
 from ui.temas import cores_tema
 from ui.widgets import (
@@ -24,6 +33,19 @@ from ui.widgets import (
 # Debounce proposital (ms): evita rebuscar a cada tecla enquanto o usuário digita.
 DEBOUNCE_BUSCA_MS = 300
 UNIDADE_TODAS = "Todas"
+UFS = (
+    "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
+    "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+)
+
+
+def _variacao(atual, base):
+    if atual is None or base in (None, 0):
+        return "—"
+    pct = (atual / base - 1) * 100
+    if abs(pct) < 0.005:
+        return "0,00%"
+    return f"{pct:+.2f}%".replace(".", ",")
 
 
 class ConsultaSinapiFrame(tk.Frame):
@@ -36,8 +58,18 @@ class ConsultaSinapiFrame(tk.Frame):
         self._job_busca = None
         self._ultima_largura_wrap = 0
         self._refs_icones = []
+        # Cada busca/histórico recebe um número; respostas atrasadas são descartadas.
+        self._seq_busca = 0
+        self._seq_historico = 0
+        self._usando_servidor = True
+        self._referencia_servidor = ""
+        self._meses_servidor: list[str] = []
+        self._cache_historico: dict[tuple, list] = {}
         self._montar()
         ctx.registrar_callback_sinapi(self._ao_atualizar_sinapi)
+        self._carregar_meses_servidor()
+
+    # ------------------------------------------------------------ montagem
 
     def _montar(self):
         cores = self._cores
@@ -64,44 +96,49 @@ class ConsultaSinapiFrame(tk.Frame):
         linha_filtros = tk.Frame(painel_busca, bg=fundo)
         linha_filtros.pack(fill="x")
 
-        tk.Label(linha_filtros, text="Estado:", bg=fundo, fg=cores.texto).grid(
-            row=0, column=0, padx=(4, 6), pady=4, sticky="w"
-        )
+        def rotulo(texto, coluna, primeiro=False):
+            tk.Label(linha_filtros, text=texto, bg=fundo, fg=cores.texto).grid(
+                row=0, column=coluna, padx=(4 if primeiro else 16, 6), pady=4, sticky="w"
+            )
 
-        estados = self.ctx.obter_estados()
+        rotulo("Estado:", 0, primeiro=True)
         self.combo_estado = ttk.Combobox(
             linha_filtros,
-            values=valores_combo_estado(estados),
+            values=valores_combo_estado(self._estados_disponiveis()),
             width=14,
             state="readonly",
         )
         self.combo_estado.grid(row=0, column=1, padx=4, pady=4, sticky="w")
         self.combo_estado.set(PLACEHOLDER_ESTADO)
 
-        tk.Label(linha_filtros, text="Unidade:", bg=fundo, fg=cores.texto).grid(
-            row=0, column=2, padx=(16, 6), pady=4, sticky="w"
+        rotulo("Regime:", 2)
+        self.combo_regime = ttk.Combobox(
+            linha_filtros,
+            values=list(REGIMES),
+            width=15,
+            state="readonly",
         )
+        self.combo_regime.grid(row=0, column=3, padx=4, pady=4, sticky="w")
+        self.combo_regime.set(REGIME_PADRAO_ROTULO)
 
+        rotulo("Unidade:", 4)
         self.combo_unidade = ttk.Combobox(
             linha_filtros,
             values=[UNIDADE_TODAS],
             width=10,
             state="readonly",
         )
-        self.combo_unidade.grid(row=0, column=3, padx=4, pady=4, sticky="w")
+        self.combo_unidade.grid(row=0, column=5, padx=4, pady=4, sticky="w")
         self.combo_unidade.set(UNIDADE_TODAS)
 
-        tk.Label(linha_filtros, text="Tipo (I/C):", bg=fundo, fg=cores.texto).grid(
-            row=0, column=4, padx=(16, 6), pady=4, sticky="w"
-        )
-
+        rotulo("Tipo (I/C):", 6)
         self.combo_tipo = ttk.Combobox(
             linha_filtros,
             values=list(VALORES_FILTRO_TIPO),
             width=12,
             state="readonly",
         )
-        self.combo_tipo.grid(row=0, column=5, padx=4, pady=4, sticky="w")
+        self.combo_tipo.grid(row=0, column=7, padx=4, pady=4, sticky="w")
         self.combo_tipo.set(TIPO_TODOS)
 
         criar_label_icone(
@@ -112,26 +149,27 @@ class ConsultaSinapiFrame(tk.Frame):
             fg=cores.texto_suave,
             cor=cores.titulo,
             refs=self._refs_icones,
-        ).grid(row=0, column=6, padx=(16, 6), pady=4, sticky="w")
+        ).grid(row=0, column=8, padx=(16, 6), pady=4, sticky="w")
 
         self.var_busca = tk.StringVar()
         self.entrada_busca = ttk.Entry(linha_filtros, textvariable=self.var_busca, width=40)
-        self.entrada_busca.grid(row=0, column=7, padx=4, pady=4, sticky="ew")
-        linha_filtros.columnconfigure(7, weight=1)
+        self.entrada_busca.grid(row=0, column=9, padx=4, pady=4, sticky="ew")
+        linha_filtros.columnconfigure(9, weight=1)
 
         self._atualizar_unidades()
 
         self.label_dica = tk.Label(
             painel_busca,
             text=(
-                "Digite palavras do insumo/composição ou o código SINAPI. "
-                "A unidade lista só as opções compatíveis com a busca atual. "
-                "Acentos são opcionais e não é preciso digitar todas as palavras — ex.: “ceramica piso” ou “reboco parede”."
+                "Digite palavras do insumo ou da composição, em qualquer ordem, ou o código SINAPI. "
+                "Acentos são opcionais e o começo da palavra basta — ex.: “piso ceram” ou “reboco parede”. "
+                "O regime vale só para esta consulta; os orçamentos continuam no não desonerado."
             ),
             font=("Arial", 8),
             fg=cores.texto_suave,
             bg=fundo,
             justify="left",
+            anchor="w",
         )
         self.label_dica.pack(fill="x", anchor="w", padx=4, pady=(4, 0))
 
@@ -145,6 +183,9 @@ class ConsultaSinapiFrame(tk.Frame):
         )
         self.label_status.pack(fill="x", padx=18, pady=(0, 4))
 
+        # O histórico vai embaixo, com altura fixa; os resultados ocupam o resto.
+        self._montar_historico()
+
         painel_resultados = tk.LabelFrame(
             self,
             text="Resultados",
@@ -153,14 +194,15 @@ class ConsultaSinapiFrame(tk.Frame):
             padx=8,
             pady=6,
         )
-        painel_resultados.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        painel_resultados.pack(fill="both", expand=True, padx=16, pady=(0, 8))
 
         colunas = ("codigo", "tipo_ic", "descricao", "unidade", "custo")
         self.tree = ttk.Treeview(
             painel_resultados,
             columns=colunas,
             show="headings",
-            height=14,
+            height=8,
+            selectmode="browse",
         )
         self.tree.heading("codigo", text="Código")
         self.tree.heading("tipo_ic", text="I/C")
@@ -180,53 +222,101 @@ class ConsultaSinapiFrame(tk.Frame):
         self.tree.pack(side="left", fill="both", expand=True)
         scroll_y.pack(side="right", fill="y")
 
-        barra = cores.fundo_barra
-        painel_detalhe = tk.Frame(
-            self,
-            bg=barra,
-            highlightbackground=cores.borda_suave,
-            highlightthickness=1,
-        )
-        painel_detalhe.pack(fill="x", padx=16, pady=(0, 10))
-
-        self.label_detalhe = tk.Label(
-            painel_detalhe,
-            text="Selecione um item na lista para ver os detalhes.",
-            font=("Arial", 9),
-            fg=cores.texto,
-            bg=barra,
-            justify="left",
-            anchor="w",
-            padx=10,
-            pady=8,
-        )
-        self.label_detalhe.pack(fill="x")
-
         self.bind("<Configure>", self._ao_redimensionar)
         self.var_busca.trace_add("write", self._ao_digitar)
         self.combo_estado.bind("<<ComboboxSelected>>", self._ao_mudar_estado)
+        self.combo_regime.bind("<<ComboboxSelected>>", self._ao_mudar_regime)
         self.combo_unidade.bind("<<ComboboxSelected>>", lambda _e: self._executar_busca())
         self.combo_tipo.bind("<<ComboboxSelected>>", lambda _e: self._executar_busca())
         self.tree.bind("<<TreeviewSelect>>", self._ao_selecionar_item)
 
-        if self.ctx.sinapi.empty:
-            self.label_status.config(
-                text="Base SINAPI indisponível. Aguarde a atualização ou verifique sinapi/sinapi_processado.",
-                fg=cores.perigo,
+    def _montar_historico(self):
+        cores = self._cores
+        fundo = cores.fundo
+        painel = tk.LabelFrame(
+            self,
+            text="Histórico de preços",
+            bg=fundo,
+            fg=cores.texto,
+            padx=8,
+            pady=6,
+        )
+        painel.pack(side="bottom", fill="x", padx=16, pady=(0, 12))
+
+        self.label_item = tk.Label(
+            painel,
+            text="Selecione um item na lista para ver como o preço variou mês a mês.",
+            font=("Arial", 9),
+            fg=cores.texto,
+            bg=fundo,
+            justify="left",
+            anchor="w",
+        )
+        self.label_item.pack(fill="x", pady=(0, 6))
+
+        corpo = tk.Frame(painel, bg=fundo)
+        corpo.pack(fill="x")
+        corpo.columnconfigure(0, weight=3, uniform="hist")
+        corpo.columnconfigure(1, weight=2, uniform="hist")
+
+        self.grafico = GraficoHistorico(corpo)
+        self.grafico.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+
+        quadro_tabela = tk.Frame(corpo, bg=fundo)
+        quadro_tabela.grid(row=0, column=1, sticky="nsew")
+        colunas = ("mes", "valor", "anterior", "inicio")
+        self.tabela_historico = ttk.Treeview(
+            quadro_tabela, columns=colunas, show="headings", height=8, selectmode="none"
+        )
+        for coluna, titulo, largura in (
+            ("mes", "Mês", 70),
+            ("valor", "Valor (R$)", 110),
+            ("anterior", "Mês anterior", 95),
+            ("inicio", "Desde o início", 100),
+        ):
+            self.tabela_historico.heading(coluna, text=titulo)
+            self.tabela_historico.column(
+                coluna,
+                width=largura,
+                minwidth=60,
+                anchor="center" if coluna == "mes" else "e",
+                stretch=True,
             )
+        rolagem = ttk.Scrollbar(quadro_tabela, orient="vertical", command=self.tabela_historico.yview)
+        self.tabela_historico.configure(yscrollcommand=rolagem.set)
+        self.tabela_historico.pack(side="left", fill="both", expand=True)
+        rolagem.pack(side="right", fill="y")
+
+    # ------------------------------------------------------- cabeçalho
+
+    def _estados_disponiveis(self):
+        return self.ctx.obter_estados() or list(UFS)
 
     def _texto_referencia(self):
+        if self._usando_servidor_ok():
+            meses = self._meses_servidor
+            texto = f"Referência SINAPI: {rotulo_mes(self._referencia_servidor)} · servidor"
+            if len(meses) > 1:
+                texto += f" · histórico de {rotulo_mes(meses[0])} a {rotulo_mes(meses[-1])}"
+            return texto
         ref = self.ctx.sinapi_referencia_rotulo
         if ref == "BASE AUSENTE":
             return "Base não carregada"
-        return f"Referência SINAPI: {ref}"
+        return f"Referência SINAPI: {ref} · neste computador"
+
+    def _usando_servidor_ok(self):
+        return getattr(self, "_usando_servidor", False) and bool(getattr(self, "_referencia_servidor", ""))
+
+    def _atualizar_cabecalho(self):
+        if self.label_referencia is not None:
+            self.label_referencia.config(text=self._texto_referencia())
 
     def _cor_status(self, mensagem, *, vazio=False):
         cores = self._cores
         texto = (mensagem or "").lower()
-        if "indisponível" in texto or "nenhum item" in texto:
+        if "indisponível" in texto or "nenhum item" in texto or "sem conexão" in texto:
             return cores.perigo
-        if vazio:
+        if vazio or "limita" in texto:
             return "#ffb74d" if cores.escuro else "#a67c00"
         return cores.texto_suave
 
@@ -277,6 +367,44 @@ class ConsultaSinapiFrame(tk.Frame):
                 parent=self.winfo_toplevel(),
             )
 
+    # ---------------------------------------------- trabalho em segundo plano
+
+    def _em_segundo_plano(self, trabalho, ao_terminar):
+        """Roda `trabalho()` numa thread e entrega (resultado, erro) na interface."""
+        self.ctx.iniciar_consumo_fila_ui()
+
+        def executar():
+            try:
+                resultado, erro = trabalho(), None
+            except Exception as exc:  # entregue à interface, que decide o que mostrar
+                resultado, erro = None, exc
+            self.ctx._agendar_na_janela(lambda: self._se_existe(ao_terminar, resultado, erro))
+
+        threading.Thread(target=executar, daemon=True).start()
+
+    def _se_existe(self, funcao, *args):
+        try:
+            if self.winfo_exists():
+                funcao(*args)
+        except tk.TclError:
+            pass
+
+    def _carregar_meses_servidor(self):
+        cliente = get_cliente_sinapi_api()
+
+        def ao_terminar(meses, erro):
+            if erro is not None or not meses:
+                self._usando_servidor = False
+            else:
+                self._usando_servidor = True
+                self._meses_servidor = meses
+                self._referencia_servidor = meses[-1]
+            self._atualizar_cabecalho()
+
+        self._em_segundo_plano(lambda: cliente.referencias(), ao_terminar)
+
+    # ------------------------------------------------------------ layout
+
     def _ao_redimensionar(self, event=None):
         if event is not None and event.widget is not self:
             return
@@ -293,7 +421,9 @@ class ConsultaSinapiFrame(tk.Frame):
         # Margem horizontal dos painéis (padx 16) + padding interno
         wrap = max(280, largura - 56)
         self.label_dica.config(wraplength=wrap)
-        self.label_detalhe.config(wraplength=wrap)
+        self.label_item.config(wraplength=wrap)
+
+    # ------------------------------------------------------------ filtros
 
     def _unidade_selecionada(self):
         valor = self.combo_unidade.get().strip()
@@ -301,6 +431,9 @@ class ConsultaSinapiFrame(tk.Frame):
 
     def _tipo_selecionado(self):
         return tipo_sinapi_para_filtro(self.combo_tipo.get())
+
+    def _regime_selecionado(self):
+        return REGIMES.get(self.combo_regime.get(), REGIMES[REGIME_PADRAO_ROTULO])
 
     def _aplicar_unidades(self, unidades):
         valores = [UNIDADE_TODAS] + list(unidades)
@@ -323,17 +456,19 @@ class ConsultaSinapiFrame(tk.Frame):
         self._aplicar_unidades(unidades)
 
     def _ao_mudar_estado(self, _event=None):
-        self._atualizar_unidades()
+        self._limpar_historico()
+        self._executar_busca()
+
+    def _ao_mudar_regime(self, _event=None):
+        self._limpar_historico()
         self._executar_busca()
 
     def _ao_atualizar_sinapi(self):
-        estados = self.ctx.obter_estados()
+        estados = self._estados_disponiveis()
         self.combo_estado["values"] = valores_combo_estado(estados)
         if self.combo_estado.get() not in self.combo_estado["values"]:
             self.combo_estado.set(PLACEHOLDER_ESTADO)
-        self._atualizar_unidades()
-        if self.label_referencia is not None:
-            self.label_referencia.config(text=self._texto_referencia())
+        self._atualizar_cabecalho()
         if self.var_busca.get().strip():
             self._executar_busca()
 
@@ -341,6 +476,8 @@ class ConsultaSinapiFrame(tk.Frame):
         if self._job_busca is not None:
             self.after_cancel(self._job_busca)
         self._job_busca = self.after(DEBOUNCE_BUSCA_MS, self._executar_busca)
+
+    # ------------------------------------------------------------- busca
 
     def _executar_busca(self):
         if self._job_busca is not None:
@@ -350,6 +487,8 @@ class ConsultaSinapiFrame(tk.Frame):
         estado = estado_do_combo(self.combo_estado.get())
         consulta = self.var_busca.get()
         unidade = self._unidade_selecionada()
+        tipo = self._tipo_selecionado()
+        regime = self._regime_selecionado()
 
         if not estado:
             self.label_status.config(
@@ -357,24 +496,70 @@ class ConsultaSinapiFrame(tk.Frame):
                 fg=self._cores.perigo,
             )
             return
+        if not consulta.strip():
+            self._preencher_resultados(None)
+            self.label_status.config(
+                text="Digite palavras ou o código do insumo ou composição para pesquisar.",
+                fg=self._cores.texto_suave,
+            )
+            return
 
+        self._seq_busca += 1
+        seq = self._seq_busca
+        self.label_status.config(text="Pesquisando no servidor da SINAPI…", fg=self._cores.texto_suave)
+        cliente = get_cliente_sinapi_api()
+
+        def trabalho():
+            return cliente.pesquisar(consulta, estado, regime=regime, unidade=unidade, tipo=tipo)
+
+        def ao_terminar(resultado, erro):
+            if seq != self._seq_busca:
+                return  # o usuário já digitou outra coisa
+            if erro is None:
+                self._usando_servidor = True
+                if resultado.referencia:
+                    self._referencia_servidor = resultado.referencia
+                self._atualizar_cabecalho()
+                self._mostrar_busca(resultado.resultados, resultado.mensagem, resultado.unidades)
+                return
+            self._buscar_neste_computador(estado, consulta, unidade, tipo, regime, erro)
+
+        self._em_segundo_plano(trabalho, ao_terminar)
+
+    def _buscar_neste_computador(self, estado, consulta, unidade, tipo, regime, erro):
+        """Plano B: sem servidor, pesquisa a base baixada neste computador."""
+        self._usando_servidor = False
+        self._atualizar_cabecalho()
+        motivo = str(erro) if isinstance(erro, SinapiApiErro) else "O servidor da SINAPI não respondeu."
+        if self.ctx.sinapi.empty:
+            self._preencher_resultados(None)
+            self.label_status.config(
+                text=f"{motivo} E não há base SINAPI neste computador.",
+                fg=self._cores.perigo,
+            )
+            return
         resultados, mensagem, unidades = pesquisar_sinapi(
-            self.ctx.sinapi,
-            estado,
-            consulta,
-            unidade=unidade,
-            tipo=self._tipo_selecionado(),
+            self.ctx.sinapi, estado, consulta, unidade=unidade, tipo=tipo
         )
+        aviso = f"{motivo} Mostrando a base deste computador ({self.ctx.sinapi_referencia_rotulo})"
+        if regime != REGIMES[REGIME_PADRAO_ROTULO]:
+            aviso += ", que só tem o não desonerado"
+        self._mostrar_busca(resultados, f"{aviso}. {mensagem}", unidades, cor=self._cores.perigo)
+
+    def _mostrar_busca(self, resultados, mensagem, unidades, cor=None):
         self._aplicar_unidades(unidades)
         self._preencher_resultados(resultados)
-        self.label_status.config(text=mensagem, fg=self._cor_status(mensagem, vazio=resultados.empty))
+        self.label_status.config(
+            text=mensagem,
+            fg=cor or self._cor_status(mensagem, vazio=resultados.empty),
+        )
 
     def _preencher_resultados(self, df):
         self.tree.delete(*self.tree.get_children())
+        self._limpar_historico()
+        if df is None:
+            return
         for _, linha in df.iterrows():
-            custo = linha.get("custo", 0)
-            custo_fmt = formatar_moeda_br(custo)
-
             self.tree.insert(
                 "",
                 "end",
@@ -383,10 +568,19 @@ class ConsultaSinapiFrame(tk.Frame):
                     str(linha.get("tipo", "")).strip().upper()[:1] or "—",
                     str(linha.get("descricao", "")),
                     str(linha.get("unidade", "")),
-                    custo_fmt,
+                    formatar_moeda_br(linha.get("custo", 0)),
                 ),
             )
-        self.label_detalhe.config(text="Selecione um item na lista para ver os detalhes.")
+
+    # --------------------------------------------------------- histórico
+
+    def _limpar_historico(self):
+        self._seq_historico += 1
+        self.tabela_historico.delete(*self.tabela_historico.get_children())
+        self.label_item.config(
+            text="Selecione um item na lista para ver como o preço variou mês a mês."
+        )
+        self.grafico.mostrar_aviso("Selecione um item para ver o histórico de preços.")
 
     def _ao_selecionar_item(self, _event=None):
         selecionado = self.tree.selection()
@@ -395,15 +589,73 @@ class ConsultaSinapiFrame(tk.Frame):
         valores = self.tree.item(selecionado[0], "values")
         if len(valores) < 5:
             return
-        codigo, tipo_ic, descricao, unidade, custo = valores
+        codigo, tipo_ic, descricao, unidade, _custo = valores
         estado = estado_do_combo(self.combo_estado.get())
+        regime = self._regime_selecionado()
+        rotulo_regime = self.combo_regime.get()
         tipo_rotulo = nome_tipo_sinapi(tipo_ic) or tipo_ic
-        self.label_detalhe.config(
-            text=(
-                f"Código: {codigo}  ·  {tipo_rotulo}  ·  Estado: {estado}  ·  "
-                f"Unidade: {unidade}  ·  Custo: {custo}\n{descricao}"
-            ),
+        self.label_item.config(
+            text=f"{codigo} · {tipo_rotulo} · {unidade} · {estado} · {rotulo_regime}\n{descricao}"
         )
+        self.tabela_historico.delete(*self.tabela_historico.get_children())
+
+        if not self._usando_servidor:
+            self.grafico.mostrar_aviso(
+                "O histórico vem do servidor da SINAPI, que está sem conexão agora."
+            )
+            return
+
+        chave = (tipo_ic, codigo, estado, regime)
+        if chave in self._cache_historico:
+            self._mostrar_historico(self._cache_historico[chave])
+            return
+
+        self._seq_historico += 1
+        seq = self._seq_historico
+        self.grafico.mostrar_aviso("Carregando o histórico…")
+        cliente = get_cliente_sinapi_api()
+
+        def ao_terminar(pontos, erro):
+            if seq != self._seq_historico:
+                return
+            if erro is not None:
+                motivo = str(erro) if isinstance(erro, SinapiApiErro) else "Não foi possível carregar o histórico."
+                self.grafico.mostrar_aviso(motivo)
+                return
+            self._cache_historico[chave] = pontos
+            self._mostrar_historico(pontos)
+
+        self._em_segundo_plano(
+            lambda: cliente.historico(tipo_ic, codigo, estado, regime=regime), ao_terminar
+        )
+
+    def _mostrar_historico(self, pontos):
+        dados = [(rotulo_mes(p.referencia), p.valor) for p in pontos]
+        self.grafico.mostrar(dados)
+        if len(dados) == 1:
+            self.grafico.mostrar_aviso(
+                f"O servidor tem só {dados[0][0]} por enquanto: "
+                f"{formatar_moeda_br(dados[0][1]) if dados[0][1] is not None else 'sem preço'}. "
+                "O gráfico aparece quando houver mais meses."
+            )
+
+        primeiro = next((v for _m, v in dados if v is not None), None)
+        anterior = None
+        linhas = []
+        for mes, valor in dados:
+            linhas.append(
+                (
+                    mes,
+                    formatar_moeda_br(valor) if valor is not None else "sem preço",
+                    _variacao(valor, anterior),
+                    _variacao(valor, primeiro),
+                )
+            )
+            if valor is not None:
+                anterior = valor
+        # Mais recente no topo da tabela.
+        for linha in reversed(linhas):
+            self.tabela_historico.insert("", "end", values=linha)
 
     def focar(self):
         self.entrada_busca.focus_set()

@@ -33,4 +33,5 @@ api/
 tests/
 .env
 dados/idebras.dat
+dados/sinapi_api.dat
 assets/temas/_azure_src/

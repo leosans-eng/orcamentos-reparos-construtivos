@@ -73,6 +73,18 @@ def decifrar_credenciais(bloco: bytes) -> dict[str, str]:
     }
 
 
+def cifrar_texto(texto: str) -> bytes:
+    """Mesma proteção, para um texto avulso (ex.: a chave da API da SINAPI)."""
+    return _fernet().encrypt(texto.encode("utf-8"))
+
+
+def decifrar_texto(bloco: bytes) -> str:
+    try:
+        return _fernet().decrypt(bloco).decode("utf-8")
+    except (InvalidToken, UnicodeError):
+        return ""
+
+
 def carregar_credenciais_empacotadas() -> dict[str, str] | None:
     caminho = caminho_credenciais_empacotadas()
     if caminho is None:

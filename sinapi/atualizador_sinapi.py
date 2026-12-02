@@ -67,6 +67,25 @@ HEADERS: MutableMapping[str, str | bytes] = {
 # Meses anteriores ao atual a verificar no servidor da Caixa.
 MESES_RETROATIVOS_BUSCA = 3
 
+# A Caixa só entrega os arquivos a quem passou pela página de downloads, que
+# grava o cookie "security". Sem ele, responde com um redirecionamento para o
+# próprio endereço, em laço, como se o arquivo não existisse.
+PAGINA_DOWNLOADS = "https://www.caixa.gov.br/site/paginas/downloads.aspx"
+COOKIE_CAIXA = "security"
+
+
+def _garantir_cookie_caixa():
+    if COOKIE_CAIXA in session.cookies:
+        return
+    try:
+        session.get(
+            PAGINA_DOWNLOADS,
+            headers={**HEADERS, "Accept": "text/html"},
+            timeout=30,
+        )
+    except requests.RequestException as e:
+        print(f"Não foi possível abrir a página de downloads da Caixa: {e}")
+
 # ======= #
 # PADRÕES #
 # ======= #
@@ -282,6 +301,7 @@ def sinapi_existe(ano, mes):
     """
 
     url = gerar_url(ano, mes)
+    _garantir_cookie_caixa()
 
     try:
 
@@ -395,6 +415,7 @@ def baixar_e_extrair(ano, mes):
     nome_xlsx = f"SINAPI_Referência_{ano}_{mes_str}.xlsx"
 
     print(f"Baixando {nome_xlsx}...")
+    _garantir_cookie_caixa()
 
     response = session.get(
         url,

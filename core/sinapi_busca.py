@@ -153,6 +153,7 @@ def _filtrar_por_estado(sinapi, estado):
 # leva ~0,2 s; como a tabela de cada estado não muda depois de carregada,
 # isso é feito uma vez só, e não a cada letra digitada.
 _LIMITE_CACHE_DESCRICOES = 6
+_TAMANHO_MINIMO_CACHE = 2000
 _cache_descricoes: dict[int, tuple[pd.DataFrame, pd.Series]] = {}
 
 
@@ -163,6 +164,10 @@ def _descricoes_normalizadas(df: pd.DataFrame) -> pd.Series:
     if guardado is not None and guardado[0] is df:
         return guardado[1]
     descricoes = cast(pd.Series, df["descricao"].astype(str).map(normalizar_texto))
+    # Tabelas pequenas (resultado de uma pesquisa no servidor) mudam a cada
+    # busca e são rápidas de preparar: não ocupam o espaço da base grande.
+    if len(df) < _TAMANHO_MINIMO_CACHE:
+        return descricoes
     if len(_cache_descricoes) >= _LIMITE_CACHE_DESCRICOES:
         _cache_descricoes.pop(next(iter(_cache_descricoes)))
     _cache_descricoes[chave] = (df, descricoes)

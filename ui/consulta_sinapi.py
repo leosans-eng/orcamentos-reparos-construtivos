@@ -19,8 +19,9 @@ from core.sinapi_busca import (
     tipo_sinapi_para_filtro,
 )
 from core.sinapi_loader import obter_xlsx_sinapi_referencia_mais_recente
+from core.ui_prefs import definir_pref, obter_pref
 from ui.grafico_historico import GraficoHistorico
-from ui.icones import carregar_png_icone, criar_label_icone
+from ui.icones import carregar_png_icone, criar_botao_ttk_com_icone, criar_label_icone
 from ui.temas import cores_tema
 from ui.widgets import (
     PLACEHOLDER_ESTADO,
@@ -33,6 +34,9 @@ from ui.widgets import (
 # Debounce proposital (ms): evita rebuscar a cada tecla enquanto o usuário digita.
 DEBOUNCE_BUSCA_MS = 300
 UNIDADE_TODAS = "Todas"
+TEXTO_SEM_ITEM = "Selecione um item na lista para ver os detalhes e o histórico de preços."
+# Espaço reservado ao botão "Ver histórico de preços" ao lado da descrição.
+LARGURA_BOTAO_HISTORICO = 190
 UFS = (
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
     "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
@@ -65,6 +69,9 @@ class ConsultaSinapiFrame(tk.Frame):
         self._referencia_servidor = ""
         self._meses_servidor: list[str] = []
         self._cache_historico: dict[tuple, list] = {}
+        self._historico_aberto = bool(obter_pref("historico_sinapi_aberto", False))
+        # (tipo, código, estado, regime) do item selecionado, ou None.
+        self._item_atual: tuple | None = None
         self._montar()
         ctx.registrar_callback_sinapi(self._ao_atualizar_sinapi)
         self._carregar_meses_servidor()
@@ -231,11 +238,16 @@ class ConsultaSinapiFrame(tk.Frame):
         self.tree.bind("<<TreeviewSelect>>", self._ao_selecionar_item)
 
     def _montar_historico(self):
+        """
+        Painel do item selecionado. Os dados do item ficam sempre visíveis;
+        gráfico e tabela só aparecem quando o usuário pede (ocupam espaço em
+        monitores menores). A escolha fica salva para as próximas vezes.
+        """
         cores = self._cores
         fundo = cores.fundo
         painel = tk.LabelFrame(
             self,
-            text="Histórico de preços",
+            text="Item selecionado",
             bg=fundo,
             fg=cores.texto,
             padx=8,
@@ -243,19 +255,30 @@ class ConsultaSinapiFrame(tk.Frame):
         )
         painel.pack(side="bottom", fill="x", padx=16, pady=(0, 12))
 
+        cabecalho = tk.Frame(painel, bg=fundo)
+        cabecalho.pack(fill="x")
+        self.botao_historico = criar_botao_ttk_com_icone(
+            cabecalho,
+            texto="",
+            nome_icone="analytics-outline",
+            command=self._alternar_historico,
+            cor_icone=cores.titulo,
+            refs=self._refs_icones,
+        )
+        self.botao_historico.pack(side="right", anchor="n", padx=(12, 0))
         self.label_item = tk.Label(
-            painel,
-            text="Selecione um item na lista para ver como o preço variou mês a mês.",
+            cabecalho,
+            text=TEXTO_SEM_ITEM,
             font=("Arial", 9),
             fg=cores.texto,
             bg=fundo,
             justify="left",
             anchor="w",
         )
-        self.label_item.pack(fill="x", pady=(0, 6))
+        self.label_item.pack(side="left", fill="x", expand=True)
 
         corpo = tk.Frame(painel, bg=fundo)
-        corpo.pack(fill="x")
+        self.corpo_historico = corpo
         corpo.columnconfigure(0, weight=3, uniform="hist")
         corpo.columnconfigure(1, weight=2, uniform="hist")
 
@@ -286,6 +309,23 @@ class ConsultaSinapiFrame(tk.Frame):
         self.tabela_historico.configure(yscrollcommand=rolagem.set)
         self.tabela_historico.pack(side="left", fill="both", expand=True)
         rolagem.pack(side="right", fill="y")
+
+        self._aplicar_visibilidade_historico()
+
+    def _aplicar_visibilidade_historico(self):
+        if self._historico_aberto:
+            self.corpo_historico.pack(fill="x", pady=(6, 0))
+            self.botao_historico.config(text="Ocultar histórico")
+        else:
+            self.corpo_historico.pack_forget()
+            self.botao_historico.config(text="Ver histórico de preços")
+
+    def _alternar_historico(self):
+        self._historico_aberto = not self._historico_aberto
+        self._aplicar_visibilidade_historico()
+        definir_pref("historico_sinapi_aberto", self._historico_aberto)
+        if self._historico_aberto:
+            self._carregar_historico()
 
     # ------------------------------------------------------- cabeçalho
 
@@ -421,7 +461,7 @@ class ConsultaSinapiFrame(tk.Frame):
         # Margem horizontal dos painéis (padx 16) + padding interno
         wrap = max(280, largura - 56)
         self.label_dica.config(wraplength=wrap)
-        self.label_item.config(wraplength=wrap)
+        self.label_item.config(wraplength=max(240, wrap - LARGURA_BOTAO_HISTORICO))
 
     # ------------------------------------------------------------ filtros
 
@@ -576,10 +616,9 @@ class ConsultaSinapiFrame(tk.Frame):
 
     def _limpar_historico(self):
         self._seq_historico += 1
+        self._item_atual = None
         self.tabela_historico.delete(*self.tabela_historico.get_children())
-        self.label_item.config(
-            text="Selecione um item na lista para ver como o preço variou mês a mês."
-        )
+        self.label_item.config(text=TEXTO_SEM_ITEM)
         self.grafico.mostrar_aviso("Selecione um item para ver o histórico de preços.")
 
     def _ao_selecionar_item(self, _event=None):
@@ -597,6 +636,19 @@ class ConsultaSinapiFrame(tk.Frame):
         self.label_item.config(
             text=f"{codigo} · {tipo_rotulo} · {unidade} · {estado} · {rotulo_regime}\n{descricao}"
         )
+        self._item_atual = (tipo_ic, codigo, estado, regime)
+        self._seq_historico += 1  # descarta um histórico ainda chegando do item anterior
+        self.tabela_historico.delete(*self.tabela_historico.get_children())
+        if self._historico_aberto:
+            self._carregar_historico()
+        else:
+            self.grafico.mostrar_aviso("Selecione um item para ver o histórico de preços.")
+
+    def _carregar_historico(self):
+        """Busca (ou reaproveita) o histórico do item selecionado e desenha."""
+        if self._item_atual is None:
+            return
+        tipo_ic, codigo, estado, regime = self._item_atual
         self.tabela_historico.delete(*self.tabela_historico.get_children())
 
         if not self._usando_servidor:

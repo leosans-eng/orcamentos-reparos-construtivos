@@ -39,6 +39,7 @@ def _prefs_padrao() -> dict:
         "ordenacao_lista_orcamentos": ORDENACAO_CRIADO,
         "area_privativa_colunas": list(COLUNAS_AREA_PRIVATIVA_PADRAO),
         "tema_ui": "orc",
+        "historico_sinapi_aberto": False,
     }
 
 
@@ -70,6 +71,8 @@ def carregar_ui_prefs() -> dict:
     if "tema_ui" in bruto:
         tema = str(bruto.get("tema_ui") or "orc").strip()
         dados["tema_ui"] = tema or "orc"
+    if "historico_sinapi_aberto" in bruto:
+        dados["historico_sinapi_aberto"] = bool(bruto["historico_sinapi_aberto"])
     return dados
 
 
@@ -88,6 +91,8 @@ def salvar_ui_prefs(prefs: dict) -> None:
     if "tema_ui" in prefs:
         tema = str(prefs.get("tema_ui") or "orc").strip()
         atual["tema_ui"] = tema or "orc"
+    if "historico_sinapi_aberto" in prefs:
+        atual["historico_sinapi_aberto"] = bool(prefs["historico_sinapi_aberto"])
     caminho = ui_prefs_path()
     caminho.parent.mkdir(parents=True, exist_ok=True)
     with open(caminho, "w", encoding="utf-8") as arquivo:

@@ -52,6 +52,26 @@ def _variacao(atual, base):
     return f"{pct:+.2f}%".replace(".", ",")
 
 
+def _meses_no_calendario(pontos):
+    """Preenche os meses que faltam entre o primeiro e o último ponto com None.
+
+    O gráfico espaça os pontos por igual; sem isso, 04/2019 e 09/2024
+    ficariam lado a lado como se fossem meses seguidos.
+    """
+    if not pontos:
+        return []
+    valores = {p.referencia: p.valor for p in pontos}
+    ano, mes = map(int, pontos[0].referencia.split("-"))
+    fim = pontos[-1].referencia
+    serie = []
+    while True:
+        chave = f"{ano:04d}-{mes:02d}"
+        serie.append((rotulo_mes(chave), valores.get(chave)))
+        if chave >= fim:
+            return serie
+        ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+
+
 def _numero_br(valor, casas):
     return f"{valor:,.{casas}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
@@ -217,20 +237,6 @@ class ConsultaSinapiFrame(tk.Frame):
 
         self._atualizar_unidades()
 
-        self.label_dica = tk.Label(
-            painel_busca,
-            text=(
-                "Digite palavras do insumo ou da composição, em qualquer ordem, ou o código SINAPI. "
-                "Acentos são opcionais e o começo da palavra basta — ex.: “piso ceram” ou “reboco parede”. "
-                "O regime vale só para esta consulta; os orçamentos continuam no não desonerado."
-            ),
-            font=("Arial", 8),
-            fg=cores.texto_suave,
-            bg=fundo,
-            justify="left",
-            anchor="w",
-        )
-        self.label_dica.pack(fill="x", anchor="w", padx=4, pady=(4, 0))
 
         self.label_status = tk.Label(
             self,
@@ -450,10 +456,10 @@ class ConsultaSinapiFrame(tk.Frame):
             meses = self._meses_servidor
             texto = f"Referência SINAPI: {rotulo_mes(self._referencia_servidor)} · servidor"
             if len(meses) > 1:
-                texto += f" · histórico de {rotulo_mes(meses[0])} a {rotulo_mes(meses[-1])}"
+                texto += f" · histórico: {len(meses)} meses entre {rotulo_mes(meses[0])} e {rotulo_mes(meses[-1])}"
             return texto
-        ref = self.ctx.sinapi_referencia_rotulo
-        if ref == "BASE AUSENTE":
+        ref = self.ctx.sinapi_referencia_local
+        if ref in ("", "BASE AUSENTE"):
             return "Base não carregada"
         return f"Referência SINAPI: {ref} · neste computador"
 
@@ -545,16 +551,25 @@ class ConsultaSinapiFrame(tk.Frame):
     def _carregar_meses_servidor(self):
         cliente = get_cliente_sinapi_api()
 
-        def ao_terminar(meses, erro):
-            if erro is not None or not meses:
+        def trabalho():
+            atuais = cliente.referencias()
+            try:
+                antigos = cliente.meses_historico()
+            except SinapiApiErro:
+                antigos = []  # sem histórico antigo, a consulta segue com os meses atuais
+            return atuais, antigos
+
+        def ao_terminar(resultado, erro):
+            atuais, antigos = resultado if erro is None else ([], [])
+            if not atuais:
                 self._usando_servidor = False
             else:
                 self._usando_servidor = True
-                self._meses_servidor = meses
-                self._referencia_servidor = meses[-1]
+                self._meses_servidor = sorted(set(atuais) | set(antigos))
+                self._referencia_servidor = atuais[-1]
             self._atualizar_cabecalho()
 
-        self._em_segundo_plano(lambda: cliente.referencias(), ao_terminar)
+        self._em_segundo_plano(trabalho, ao_terminar)
 
     # ------------------------------------------------------------ layout
 
@@ -573,7 +588,6 @@ class ConsultaSinapiFrame(tk.Frame):
         self._ultima_largura_wrap = largura
         # Margem horizontal dos painéis (padx 16) + padding interno
         wrap = max(280, largura - 56)
-        self.label_dica.config(wraplength=wrap)
         self.label_item.config(wraplength=max(240, wrap - LARGURA_BOTOES_ITEM))
 
     # ------------------------------------------------------------ filtros
@@ -684,7 +698,7 @@ class ConsultaSinapiFrame(tk.Frame):
         self._usando_servidor = False
         self._atualizar_cabecalho()
         motivo = str(erro) if isinstance(erro, SinapiApiErro) else "O servidor da SINAPI não respondeu."
-        if self.ctx.sinapi.empty:
+        if self.ctx.sinapi_local.empty:
             self._preencher_resultados(None)
             self.label_status.config(
                 text=f"{motivo} E não há base SINAPI neste computador.",
@@ -692,9 +706,9 @@ class ConsultaSinapiFrame(tk.Frame):
             )
             return
         resultados, mensagem, unidades = pesquisar_sinapi(
-            self.ctx.sinapi, estado, consulta, unidade=unidade, tipo=tipo
+            self.ctx.sinapi_local, estado, consulta, unidade=unidade, tipo=tipo
         )
-        aviso = f"{motivo} Mostrando a base deste computador ({self.ctx.sinapi_referencia_rotulo})"
+        aviso = f"{motivo} Mostrando a base deste computador ({self.ctx.sinapi_referencia_local})"
         if regime != REGIMES[REGIME_PADRAO_ROTULO]:
             aviso += ", que só tem o não desonerado"
         self._mostrar_busca(resultados, f"{aviso}. {mensagem}", unidades, cor=self._cores.perigo)
@@ -912,13 +926,17 @@ class ConsultaSinapiFrame(tk.Frame):
         self._em_segundo_plano(trabalho, ao_terminar)
 
     def _mostrar_historico(self, pontos):
+        # Começa no primeiro mês com preço: itens criados em 2024 não
+        # arrastam o gráfico (nem a tabela) até 2019.
+        inicio = next((i for i, p in enumerate(pontos) if p.valor is not None), len(pontos))
+        pontos = pontos[inicio:]
         dados = [(rotulo_mes(p.referencia), p.valor) for p in pontos]
-        self.grafico.mostrar(dados)
-        if len(dados) == 1:
+        self.grafico.mostrar(_meses_no_calendario(pontos))
+        com_preco = [(m, v) for m, v in dados if v is not None]
+        if len(com_preco) == 1:
+            mes, valor = com_preco[0]
             self.grafico.mostrar_aviso(
-                f"O servidor tem só {dados[0][0]} por enquanto: "
-                f"{formatar_moeda_br(dados[0][1]) if dados[0][1] is not None else 'sem preço'}. "
-                "O gráfico aparece quando houver mais meses."
+                f"Só há preço de {mes} para este item neste estado: {formatar_moeda_br(valor)}."
             )
 
         primeiro = next((v for _m, v in dados if v is not None), None)

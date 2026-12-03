@@ -294,6 +294,11 @@ def pesquisar_sinapi(sinapi, estado, consulta, unidade=None, tipo=None, limite=2
     Busca insumos/composições em uma única passagem de filtro.
     Retorna (resultados, mensagem, unidades_disponiveis).
     """
+    no_servidor = getattr(sinapi, "pesquisar_no_servidor", None)
+    if no_servidor is not None:
+        # SINAPI vinda da API: a pesquisa é feita lá (ver core/sinapi_remota.py).
+        return no_servidor(estado, consulta, unidade=unidade, tipo=tipo, limite=limite)
+
     colunas = list(COLUNAS_BUSCA)
     vazio = pd.DataFrame(columns=colunas)
 
@@ -375,8 +380,6 @@ def estados_com_codigo(sinapi, codigo) -> list[str]:
     base = _as_base(sinapi)
     codigo = str(codigo or "").strip()
     if base.empty or not codigo:
-        return []
-    if base.precos.empty:
         return []
     return base.estados_do_codigo(codigo)
 

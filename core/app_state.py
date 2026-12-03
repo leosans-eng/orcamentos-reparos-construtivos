@@ -1,6 +1,8 @@
 import json
+import os
 import queue
 import threading
+import time
 import tkinter as tk
 from typing import Any, Callable
 
@@ -21,6 +23,7 @@ from core.sinapi_loader import (
     recarregar_sinapi,
 )
 from core.sinapi_base import SinapiBase
+from core.sinapi_remota import SinapiDaApi, codigos_usados_no_orc
 
 APP_VERSION = "1.5.2"
 
@@ -29,6 +32,8 @@ ALTURA_JANELA_PADRAO = 720
 ALTURA_TREE_MIN = 11
 
 INTERVALO_FILA_UI_MS = 80
+# Sem servidor da SINAPI, nova tentativa a cada minuto.
+INTERVALO_RECONEXAO_SINAPI_MS = 60_000
 
 NOMES_GRUPOS_REPARO = {
     "reparo_pisos_ceramicos": "Reparo de Pisos Cerâmicos",
@@ -52,9 +57,16 @@ def cor_estado_sinapi(estado: str, cores) -> str:
 
 class AppContext:
     def __init__(self):
+        # `sinapi` é a base que os módulos usam: a do servidor (SinapiDaApi)
+        # ou, sem servidor, a deste computador. `sinapi_local` é sempre a do PC.
         self.sinapi = SinapiBase.vazio()
+        self.sinapi_local = SinapiBase.vazio()
         self.caminho_sinapi_carregado = None
         self.sinapi_referencia_rotulo = "Carregando..."
+        self.sinapi_referencia_local = ""
+        self.sinapi_falha_api = ""
+        self._job_reconexao_sinapi = None
+        self._reconectando_sinapi = False
         self.dados_json = self._carregar_dados_json()
         self._sinapi_callbacks: list[Callable[[], Any]] = []
 
@@ -165,6 +177,7 @@ class AppContext:
     def desligar_ui(self) -> None:
         """Evita callbacks Tk após destroy da janela (logout / reinício)."""
         self._cancelar_afters()
+        self._job_reconexao_sinapi = None  # cancelado acima junto com os outros
         self._consumindo_fila_ui = False
         self._descartar_fila_ui()
         self.janela = None
@@ -194,17 +207,135 @@ class AppContext:
         except Exception as exc:
             print("Erro ao carregar SINAPI local:", exc)
             resultado = (SinapiBase.vazio(), None, "BASE AUSENTE")
+        remota = self._conectar_sinapi_da_api(resultado[0])
 
         def aplicar():
             self._sinapi_carregando = False
             (
-                self.sinapi,
+                self.sinapi_local,
                 self.caminho_sinapi_carregado,
-                self.sinapi_referencia_rotulo,
+                self.sinapi_referencia_local,
             ) = resultado
+            if remota is not None:
+                from core.sinapi_api import rotulo_mes
+
+                self.sinapi = remota
+                self.sinapi_referencia_rotulo = rotulo_mes(remota.referencia)
+            else:
+                self.sinapi = self.sinapi_local
+                self.sinapi_referencia_rotulo = self.sinapi_referencia_local
+                self._agendar_reconexao_sinapi()
             self.notificar_sinapi_atualizada()
 
         self._agendar_na_janela(aplicar)
+
+    def _conectar_sinapi_da_api(self, local: SinapiBase) -> SinapiDaApi | None:
+        """Prepara a SINAPI do servidor. None = usar a base deste computador.
+
+        ORC_SINAPI_LOCAL=1 força a base local (útil nos testes de desempenho).
+        """
+        if os.environ.get("ORC_SINAPI_LOCAL") == "1":
+            return None
+        from core.sinapi_api import get_cliente_sinapi_api
+
+        try:
+            cliente = get_cliente_sinapi_api()
+            if not cliente.configurado:
+                self.sinapi_falha_api = "Este computador não tem a chave do servidor da SINAPI."
+                return None
+            meses = cliente.referencias(forcar=True)
+            if not meses:
+                self.sinapi_falha_api = "O servidor da SINAPI ainda não tem nenhum mês carregado."
+                return None
+            remota = SinapiDaApi(cliente, local, meses[-1])
+            inicio = time.monotonic()
+            quantos = remota.pre_carregar(codigos_usados_no_orc())
+            segundos = time.monotonic() - inicio
+        except Exception as exc:
+            print("SINAPI: servidor indisponível na abertura, usando a base local:", exc)
+            self.sinapi_falha_api = str(exc)
+            return None
+        remota.estatisticas.carga_codigos = quantos
+        remota.estatisticas.carga_segundos = segundos
+        print(f"SINAPI pelo servidor: {quantos} códigos na abertura em {segundos:.1f} s")
+        remota.ao_cair = self._sinapi_api_caiu
+        self.sinapi_falha_api = ""
+        return remota
+
+    def _sinapi_api_caiu(self, motivo: str) -> None:
+        """O servidor parou no meio do uso: a base do PC já assumiu os pedidos."""
+
+        def aplicar():
+            self.sinapi_falha_api = motivo
+            self.sinapi_referencia_rotulo = self.sinapi_referencia_local
+            self.atualizar_rodape()
+            self._agendar_reconexao_sinapi()
+
+        self._agendar_na_janela(aplicar)
+
+    def _api_sinapi_desligada(self) -> bool:
+        """True quando o servidor não deve ser tentado (base local forçada ou sem chave)."""
+        if os.environ.get("ORC_SINAPI_LOCAL") == "1":
+            return True
+        from core.sinapi_api import get_cliente_sinapi_api
+
+        return not get_cliente_sinapi_api().configurado
+
+    def _agendar_reconexao_sinapi(self) -> None:
+        if self._job_reconexao_sinapi is not None or self.janela is None:
+            return
+        if self._api_sinapi_desligada():
+            return
+        self._job_reconexao_sinapi = self._agendar_after(
+            self.janela, INTERVALO_RECONEXAO_SINAPI_MS, self._reconexao_agendada
+        )
+
+    def _reconexao_agendada(self) -> None:
+        self._job_reconexao_sinapi = None
+        self.reconectar_sinapi()
+
+    def reconectar_sinapi(self) -> bool:
+        """Tenta voltar a usar o servidor. False se já está em uso ou tentando."""
+        if self.sinapi_pela_api or self._sinapi_carregando or self._reconectando_sinapi:
+            return False
+        if self._api_sinapi_desligada():
+            return False
+        self.iniciar_consumo_fila_ui()
+        self._reconectando_sinapi = True
+        threading.Thread(target=self._reconectar_sinapi_background, daemon=True).start()
+        return True
+
+    def _reconectar_sinapi_background(self) -> None:
+        atual = self.sinapi
+        if isinstance(atual, SinapiDaApi):
+            # Caiu no meio do uso: basta o servidor responder de novo.
+            nova = atual if atual.reconectar() else None
+        else:
+            # Não conectou na abertura: monta a base do servidor do zero.
+            nova = self._conectar_sinapi_da_api(self.sinapi_local)
+
+        def aplicar():
+            self._reconectando_sinapi = False
+            if nova is None:
+                self._agendar_reconexao_sinapi()
+                self.atualizar_rodape()
+                return
+            from core.sinapi_api import rotulo_mes
+
+            trocou = nova is not self.sinapi
+            self.sinapi = nova
+            self.sinapi_falha_api = ""
+            self.sinapi_referencia_rotulo = rotulo_mes(nova.referencia)
+            if trocou:
+                self.notificar_sinapi_atualizada()  # módulos recalculam com a base nova
+            else:
+                self.atualizar_rodape()
+
+        self._agendar_na_janela(aplicar)
+
+    @property
+    def sinapi_pela_api(self) -> bool:
+        return isinstance(self.sinapi, SinapiDaApi) and not self.sinapi.em_reserva
 
     def _carregar_dados_json(self):
         with open(anomalias_area_privativa_path(), "r", encoding="utf-8") as f:
@@ -234,6 +365,10 @@ class AppContext:
     def texto_rodape_interface(self):
         info = self.informacoes_versao()
         base = f"Sistema ORC v{info['app']} · Referência SINAPI: {info['sinapi']}"
+        if self.sinapi_pela_api:
+            base += " (servidor)"
+        elif self.sinapi_falha_api and not self._sinapi_carregando:
+            base += " (deste computador)"
         extras = []
         if self.status_sinapi and self.status_sinapi.get():
             extras.append(self.status_sinapi.get())
@@ -262,6 +397,14 @@ class AppContext:
             palavra in minusculo for palavra in ("verificando", "baixando", "processando")
         ):
             return "andamento", "Carregando ou verificando a base SINAPI…"
+        if self.sinapi_pela_api:
+            return "ok", f"Preços da SINAPI {self.sinapi_referencia_rotulo} vindos do servidor."
+        if self.sinapi_falha_api:
+            return (
+                "atencao",
+                f"{self.sinapi_falha_api} Usando a base salva neste computador "
+                f"({self.sinapi_referencia_local}).",
+            )
         if "sinapi local" in minusculo or "servidor da caixa" in minusculo:
             return (
                 "atencao",
@@ -288,9 +431,18 @@ class AppContext:
             pass
 
     def recarregar_sinapi_em_memoria(self):
-        self.sinapi, self.caminho_sinapi_carregado, self.sinapi_referencia_rotulo = (
+        """Relê a base deste computador (depois de baixar um mês novo da Caixa)."""
+        self.sinapi_local, self.caminho_sinapi_carregado, self.sinapi_referencia_local = (
             recarregar_sinapi()
         )
+        if isinstance(self.sinapi, SinapiDaApi):
+            # Com o servidor em uso, a base do PC é só a reserva.
+            self.sinapi.reserva = self.sinapi_local
+            if self.sinapi.em_reserva:
+                self.sinapi_referencia_rotulo = self.sinapi_referencia_local
+            return
+        self.sinapi = self.sinapi_local
+        self.sinapi_referencia_rotulo = self.sinapi_referencia_local
 
     def obter_estados(self):
         return obter_estados_da_sinapi(self.sinapi)

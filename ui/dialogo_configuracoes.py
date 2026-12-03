@@ -273,7 +273,7 @@ class DialogoConfiguracoes(tk.Toplevel):
         self._titulo_secao(secao_inner, "server", "Base SINAPI neste computador", cores, pady_baixo=4)
         tk.Label(
             secao_inner,
-            text="Usada nos orçamentos. É atualizada sozinha pelo site da Caixa.",
+            text="Reserva para quando o servidor não responde. Atualizada pelo site da Caixa.",
             font=("Arial", 8),
             fg=cores.texto_suave,
             bg=cartao,
@@ -458,7 +458,10 @@ class DialogoConfiguracoes(tk.Toplevel):
         self._atualizar_status()
 
     def _montar_secao_servidor_sinapi(self, painel, cores, estilos, *, antes_de):
-        """Situação do servidor da SINAPI (consulta e histórico de preços)."""
+        """Situação do servidor da SINAPI e números desta sessão."""
+        if getattr(self, "_job_desempenho", None) is not None:
+            self.after_cancel(self._job_desempenho)  # troca de tema remonta a janela
+            self._job_desempenho = None
         cartao = cores.fundo_cartao
         secao = tk.Frame(painel, bg=cartao, highlightbackground=cores.borda_suave, highlightthickness=1)
         # Fica acima da seção da base deste computador, que já foi posicionada.
@@ -469,7 +472,7 @@ class DialogoConfiguracoes(tk.Toplevel):
         self._titulo_secao(inner, "cloud-download-outline", "Servidor da SINAPI", cores, pady_baixo=4)
         tk.Label(
             inner,
-            text="Usado na Consulta SINAPI: pesquisa e histórico de preços.",
+            text="Preços, pesquisas e histórico do ORC vêm daqui.",
             font=("Arial", 8),
             fg=cores.texto_suave,
             bg=cartao,
@@ -490,6 +493,7 @@ class DialogoConfiguracoes(tk.Toplevel):
 
         quadro = tk.Frame(linha, bg=cartao)
         quadro.pack(side="left", padx=(18, 0), fill="x", expand=True)
+        self._quadro_servidor = quadro
         linha_status = tk.Frame(quadro, bg=cartao)
         linha_status.pack(anchor="w")
         self._quadrado_servidor = tk.Frame(linha_status, width=8, height=8, bg=cores.texto_suave)
@@ -504,7 +508,64 @@ class DialogoConfiguracoes(tk.Toplevel):
         )
         self._lbl_servidor_detalhe.pack(anchor="w")
 
+        # Números desta sessão (teste de carga), em duas colunas alinhadas.
+        self._grade_desempenho = tk.Frame(inner, bg=cartao)
+        self._grade_desempenho.pack(fill="x", pady=(10, 0))
+        self._celulas_desempenho: list[tuple[tk.Label, tk.Label]] = []
+        # Depois do layout, para medir o recuo da coluna de valores.
+        self._job_desempenho = self.after_idle(self._atualizar_desempenho)
+
         self._testar_servidor_sinapi(forcar=False)
+
+    def _linhas_desempenho(self) -> list[tuple[str, str]]:
+        from core.sinapi_remota import SinapiDaApi
+
+        ctx = self.ctx
+        if ctx.sinapi_pela_api:
+            em_uso = "Servidor"
+        elif ctx._sinapi_carregando:
+            em_uso = "Carregando…"
+        elif ctx.sinapi_falha_api:
+            em_uso = "Este computador (nova tentativa a cada minuto)"
+        else:
+            em_uso = "Este computador"
+        linhas = [("Base em uso", em_uso)]
+        if isinstance(ctx.sinapi, SinapiDaApi):
+            linhas += ctx.sinapi.estatisticas.linhas()
+        return linhas
+
+    def _atualizar_desempenho(self):
+        """Atualiza a tabela a cada 2 s enquanto a janela está aberta."""
+        self._job_desempenho = None
+        try:
+            if not self._grade_desempenho.winfo_exists():
+                return
+        except (tk.TclError, AttributeError):
+            return
+        cores = self._cores
+        cartao = cores.fundo_cartao
+        linhas = self._linhas_desempenho()
+        # Valores começam na mesma coluna do status ("Conectado…") logo acima.
+        recuo = self._quadro_servidor.winfo_rootx() - self._grade_desempenho.winfo_rootx()
+        if recuo > 0:
+            self._grade_desempenho.columnconfigure(0, minsize=recuo)
+        while len(self._celulas_desempenho) < len(linhas):
+            i = len(self._celulas_desempenho)
+            rotulo = tk.Label(self._grade_desempenho, font=("Arial", 8), fg=cores.texto_suave, bg=cartao, anchor="w")
+            valor = tk.Label(self._grade_desempenho, font=("Arial", 8), fg=cores.texto, bg=cartao, anchor="w")
+            rotulo.grid(row=i, column=0, sticky="w", pady=1)
+            valor.grid(row=i, column=1, sticky="w", pady=1)
+            self._celulas_desempenho.append((rotulo, valor))
+        for i, (rotulo, valor) in enumerate(self._celulas_desempenho):
+            if i < len(linhas):
+                rotulo.config(text=linhas[i][0])
+                valor.config(text=linhas[i][1])
+                rotulo.grid()
+                valor.grid()
+            else:
+                rotulo.grid_remove()
+                valor.grid_remove()
+        self._job_desempenho = self.after(2000, self._atualizar_desempenho)
 
     def _testar_servidor_sinapi(self, forcar=True):
         from core.sinapi_api import get_cliente_sinapi_api, rotulo_mes
@@ -523,11 +584,14 @@ class DialogoConfiguracoes(tk.Toplevel):
             except tk.TclError:
                 return
             definir_estado_botao_icone(self._btn_testar_servidor, "normal")
+            if erro is None:
+                # Servidor respondeu: se o ORC estava na base do PC, volta a usá-lo já.
+                self.ctx.reconectar_sinapi()
             if erro is not None:
                 self._quadrado_servidor.config(bg=cor_estado_sinapi("erro", cores))
                 self._lbl_servidor.config(text="Sem conexão")
                 self._lbl_servidor_detalhe.config(
-                    text=f"{erro} A Consulta SINAPI usa a base deste computador enquanto isso."
+                    text=f"{erro} O ORC usa a base deste computador enquanto isso."
                 )
                 return
             if not meses:
@@ -671,6 +735,13 @@ class DialogoConfiguracoes(tk.Toplevel):
         self.ctx.iniciar_verificacao_sinapi(silencioso=True)
 
     def destroy(self):
+        job_desempenho = getattr(self, "_job_desempenho", None)
+        if job_desempenho is not None:
+            try:
+                self.after_cancel(job_desempenho)
+            except (tk.TclError, ValueError):
+                pass
+            self._job_desempenho = None
         job = self._job_tema
         if job is not None:
             try:

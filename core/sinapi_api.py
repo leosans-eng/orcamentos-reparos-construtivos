@@ -202,6 +202,8 @@ class ClienteSinapiApi:
         self._sessao.mount("http://", adaptador)
         self._referencias: list[str] = []
         self._referencias_em = 0.0
+        self._meses_historico: list[str] = []
+        self._meses_historico_em = 0.0
         self._trava = threading.Lock()
         # Um mês publicado não muda: composições e classificações podem ficar guardadas.
         self._composicoes: dict[tuple, Composicao | None] = {}
@@ -277,6 +279,7 @@ class ClienteSinapiApi:
             )
         endpoints = [_ENDPOINT_POR_TIPO[tipo]] if tipo in _ENDPOINT_POR_TIPO else list(_ENDPOINT_POR_TIPO.values())
 
+        termos_por_token: list[set[str]] = []
         if _consulta_parece_codigo(texto):
             codigo = re.sub(r"[\s.]", "", texto)
             pedidos = [(ep, f"/api/sinapi/{ep}/{codigo}", {}) for ep in endpoints]
@@ -286,7 +289,9 @@ class ClienteSinapiApi:
                 return ResultadoPesquisa(vazio, "Use ao menos uma palavra com 2 ou mais letras.", [], "")
             termos: list[str] = []
             for token in tokens:
-                for termo in [_radical(token), *(normalizar_texto(s) for s in SINONIMOS.get(token, ()))]:
+                termos_do_token = [_radical(token), *(normalizar_texto(s) for s in SINONIMOS.get(token, ()))]
+                termos_por_token.append(set(termos_do_token))
+                for termo in termos_do_token:
                     if termo not in termos:
                         termos.append(termo)
             pedidos = [
@@ -297,7 +302,7 @@ class ClienteSinapiApi:
 
         def executar(pedido):
             ep, caminho, extra = pedido
-            return ep, self._get(caminho, uf=uf, regime=regime, **extra)
+            return ep, extra.get("busca"), self._get(caminho, uf=uf, regime=regime, **extra)
 
         with ThreadPoolExecutor(min(CONSULTAS_EM_PARALELO, len(pedidos))) as executor:
             respostas = list(executor.map(executar, pedidos))
@@ -305,15 +310,15 @@ class ClienteSinapiApi:
         catalogo: dict[str, tuple[str, str, str]] = {}
         precos: dict[str, float] = {}
         referencia = ""
-        cortada = False
-        for ep, dados in respostas:
+        termos_cortados: set[str] = set()
+        for ep, termo, dados in respostas:
             if not dados:
                 continue
             tipo_item = "C" if ep == "composicoes" else "I"
             itens = dados.get("itens") if "itens" in dados and "codigo" not in dados else [dados]
             referencia = referencia or str(dados.get("ref") or "")
             if "itens" in dados and len(itens) >= LIMITE_POR_PEDIDO:
-                cortada = True
+                termos_cortados.add(termo)
             for item in itens:
                 codigo = str(item.get("codigo", "")).strip()
                 if not codigo:
@@ -337,6 +342,11 @@ class ClienteSinapiApi:
             mensagem = "Nenhum insumo ou composição encontrada. Tente sinônimos ou menos palavras."
             return ResultadoPesquisa(vazio, mensagem, [], referencia)
 
+        # Um item só aparece se tiver todas as palavras. Se alguma palavra veio
+        # completa do servidor (abaixo de 500), nada ficou de fora.
+        cortada = bool(termos_por_token) and all(
+            termos & termos_cortados for termos in termos_por_token
+        )
         resultados, mensagem, unidades = pesquisar_sinapi(
             base, uf, texto, unidade=unidade, tipo=tipo, limite=limite
         )
@@ -346,24 +356,56 @@ class ClienteSinapiApi:
 
     # -------------------------------------------------------- histórico
 
+    def meses_historico(self, *, forcar: bool = False) -> list[str]:
+        """Meses antigos guardados no servidor (rotas /historico), do mais antigo ao mais recente."""
+        with self._trava:
+            recente = time.monotonic() - self._meses_historico_em < VALIDADE_REFERENCIAS_S
+            if self._meses_historico and recente and not forcar:
+                return list(self._meses_historico)
+        dados = self._get("/api/sinapi/historico/meses") or []
+        meses = sorted(str(m) for m in dados if re.fullmatch(r"\d{4}-\d{2}", str(m)))
+        with self._trava:
+            self._meses_historico = meses
+            self._meses_historico_em = time.monotonic()
+        return list(meses)
+
     def historico(
         self, tipo: str, codigo: str, uf: str, *, regime: str = REGIME_NAO_DESONERADO
     ) -> list[PontoHistorico]:
-        """Valor do item em cada mês disponível no servidor, do mais antigo ao mais recente."""
+        """Valor do item em cada mês que o servidor tem, do mais antigo ao mais recente.
+
+        Junta duas fontes: a série dos meses antigos (uma chamada só) e os
+        meses atuais (uma chamada por mês). Meses em que o item não tem preço
+        no estado ficam com valor None.
+        """
         endpoint = _ENDPOINT_POR_TIPO.get(str(tipo).upper()[:1])
         if endpoint is None:
             return []
-        meses = self.referencias()
         campo = "custo" if endpoint == "composicoes" else "preco"
+        meses_atuais = self.referencias()
 
-        def um_mes(mes: str) -> PontoHistorico:
+        def serie() -> dict[str, float | None]:
+            dados = self._get(f"/api/sinapi/historico/{codigo}", uf=uf, regime=regime)
+            pontos: dict[str, float | None] = {}
+            if not dados:
+                return pontos  # sem histórico desse item nesse estado
+            for ponto in dados.get("serie") or []:
+                valor = ponto.get("custo") if ponto.get("custo") is not None else ponto.get("preco")
+                pontos[str(ponto.get("ano_mes"))] = _para_float(valor)
+            for mes in dados.get("meses_sem_preco") or []:
+                pontos.setdefault(str(mes), None)
+            return pontos
+
+        def um_mes(mes: str) -> tuple[str, float | None]:
             dados = self._get(f"/api/sinapi/{endpoint}/{codigo}", uf=uf, ref=mes, regime=regime)
-            return PontoHistorico(mes, _para_float(dados.get(campo)) if dados else None)
+            return mes, (_para_float(dados.get(campo)) if dados else None)
 
-        if not meses:
-            return []
-        with ThreadPoolExecutor(min(CONSULTAS_EM_PARALELO, len(meses))) as executor:
-            return list(executor.map(um_mes, meses))
+        with ThreadPoolExecutor(min(CONSULTAS_EM_PARALELO, len(meses_atuais) + 1)) as executor:
+            futuro_serie = executor.submit(serie)
+            atuais = list(executor.map(um_mes, meses_atuais))
+            valores = futuro_serie.result()
+        valores.update(dict(atuais))  # o mês atual vale mais que uma cópia antiga
+        return [PontoHistorico(mes, valores[mes]) for mes in sorted(valores)]
 
     # ----------------------------------------------------- composições
 
@@ -395,6 +437,40 @@ class ClienteSinapiApi:
                 unidade=str(dados.get("unidade") or ""),
                 custo=_para_float(dados.get("custo")),
                 referencia=str(dados.get("ref") or ref or ""),
+                itens=itens,
+            )
+        with self._trava:
+            self._composicoes[chave] = resultado
+        return resultado
+
+    def composicao_antiga(
+        self, codigo: str, uf: str, ano_mes: str, *, regime: str = REGIME_NAO_DESONERADO
+    ) -> Composicao | None:
+        """Composição como era num mês do histórico (rota /historico). None se não há preço."""
+        chave = (str(codigo), uf, regime, f"historico:{ano_mes}")
+        with self._trava:
+            if chave in self._composicoes:
+                return self._composicoes[chave]
+        dados = self._get(f"/api/sinapi/historico/{ano_mes}/composicoes/{codigo}", uf=uf, regime=regime)
+        resultado = None
+        if dados and _para_float(dados.get("custo")) is not None:
+            itens = [
+                ItemComposicao(
+                    tipo="C" if str(item.get("tipo", "")).upper().startswith("C") else "I",
+                    codigo=str(item.get("codigo", "")),
+                    descricao=str(item.get("descricao") or ""),
+                    unidade=str(item.get("unidade") or ""),
+                    coeficiente=_para_float(item.get("coeficiente")) or 0.0,
+                    preco=_para_float(item.get("preco_unitario")),
+                )
+                for item in dados.get("itens") or []
+            ]
+            resultado = Composicao(
+                codigo=str(dados.get("codigo", codigo)),
+                descricao=str(dados.get("descricao") or ""),
+                unidade=str(dados.get("unidade") or ""),
+                custo=_para_float(dados.get("custo")),
+                referencia=ano_mes,
                 itens=itens,
             )
         with self._trava:
@@ -452,15 +528,35 @@ class ClienteSinapiApi:
     def variacao_mes_anterior(
         self, codigo: str, uf: str, *, regime: str = REGIME_NAO_DESONERADO
     ) -> VariacaoComposicao | None:
-        """Compara o mês mais recente com o anterior (None se o servidor tem só um mês)."""
-        meses = self.referencias()
-        if len(meses) < 2:
+        """Compara o mês atual com o mês anterior mais recente que tenha preço.
+
+        O anterior pode ser um mês atual do servidor ou um do histórico antigo
+        (por exemplo, 09/2024 contra 10/2026). None se não houver com o que comparar.
+        """
+        atuais = self.referencias()
+        if not atuais:
             return None
-        anterior_mes, atual_mes = meses[-2], meses[-1]
-        anterior = self.composicao(codigo, uf, regime=regime, ref=anterior_mes)
+        atual_mes = atuais[-1]
+        try:
+            antigos = self.meses_historico()
+        except SinapiApiErro:
+            antigos = []
+        candidatos = sorted({m for m in [*atuais, *antigos] if m < atual_mes}, reverse=True)
         atual = self.composicao(codigo, uf, regime=regime, ref=atual_mes)
-        if not anterior or not atual or not anterior.custo or atual.custo is None:
+        if not atual or atual.custo is None:
             return None
+        anterior = None
+        # Alguns estados ainda não têm preço nos meses antigos: tenta os 3 mais recentes.
+        for anterior_mes in candidatos[:3]:
+            if anterior_mes in atuais:
+                anterior = self.composicao(codigo, uf, regime=regime, ref=anterior_mes)
+            else:
+                anterior = self.composicao_antiga(codigo, uf, anterior_mes, regime=regime)
+            if anterior and anterior.custo:
+                break
+        if not anterior or not anterior.custo:
+            return None
+        anterior_mes = anterior.referencia
         antes = {(i.tipo, i.codigo): i for i in anterior.itens}
         depois = {(i.tipo, i.codigo): i for i in atual.itens}
         contribuicoes = []

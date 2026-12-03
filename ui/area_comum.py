@@ -81,6 +81,7 @@ from core.orcamento_storage import (
 from core.sinapi_busca import deve_fixar_estado_sinapi, estados_com_codigo, obter_item_sinapi
 from ui.area_comum_dados import AbaDadosIniciais
 from ui.calculadora import abrir_calculadora
+from ui.dialogo_admin_usuarios import usuario_atual_eh_admin
 from ui.dialogo_previa_composicao import DialogoPreviaComposicao
 from ui.dialogo_config_anomalias_area_comum import DialogoConfigAnomaliasAreaComum
 from ui.grade_orcamento import GradeOrcamento
@@ -830,16 +831,18 @@ class AreaComumFrame(tk.Frame):
 
         topo = tk.Frame(aba, bg=fundo)
         topo.pack(fill="x", padx=10, pady=(8, 4))
+        # Cadastro de anomalias: só administradores.
         # Empacota o botão primeiro (side=right) para não ser empurrado pelo texto.
-        criar_botao_ttk_com_icone(
-            topo,
-            texto="Configurar",
-            nome_icone="cog-outline",
-            command=self._abrir_config_anomalias,
-            estilo=self._estilos.compacto,
-            cor_icone=self._estilos.icone,
-            refs=self._refs_icones,
-        ).pack(side="right", padx=(8, 0))
+        if usuario_atual_eh_admin():
+            criar_botao_ttk_com_icone(
+                topo,
+                texto="Configurar",
+                nome_icone="cog-outline",
+                command=self._abrir_config_anomalias,
+                estilo=self._estilos.compacto,
+                cor_icone=self._estilos.icone,
+                refs=self._refs_icones,
+            ).pack(side="right", padx=(8, 0))
 
         form = tk.Frame(aba, bg=fundo)
         form.pack(fill="x", padx=10, pady=(0, 6))

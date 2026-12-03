@@ -12,6 +12,8 @@ ORDENACAO_ATUALIZADO = "atualizado_em"
 ORDENACOES_LISTA_ORCAMENTOS = (ORDENACAO_CRIADO, ORDENACAO_ATUALIZADO)
 COLUNAS_AREA_PRIVATIVA_PADRAO = (0.26, 0.20, 0.54)
 COLUNAS_AREA_PRIVATIVA_LEGADO = (0.20, 0.20, 0.60)
+# Painel aberto embaixo da Consulta SINAPI: nenhum, histórico de preços ou insumos.
+PAINEIS_ITEM_SINAPI = ("", "historico", "insumos")
 
 
 def _normalizar_colunas_area_privativa(valor) -> list[float]:
@@ -39,6 +41,7 @@ def _prefs_padrao() -> dict:
         "ordenacao_lista_orcamentos": ORDENACAO_CRIADO,
         "area_privativa_colunas": list(COLUNAS_AREA_PRIVATIVA_PADRAO),
         "tema_ui": "orc",
+        "painel_item_sinapi": "",
     }
 
 
@@ -70,6 +73,11 @@ def carregar_ui_prefs() -> dict:
     if "tema_ui" in bruto:
         tema = str(bruto.get("tema_ui") or "orc").strip()
         dados["tema_ui"] = tema or "orc"
+    painel = bruto.get("painel_item_sinapi")
+    if painel is None and bruto.get("historico_sinapi_aberto"):
+        painel = "historico"  # preferência da versão anterior
+    if painel in PAINEIS_ITEM_SINAPI:
+        dados["painel_item_sinapi"] = painel
     return dados
 
 
@@ -88,6 +96,8 @@ def salvar_ui_prefs(prefs: dict) -> None:
     if "tema_ui" in prefs:
         tema = str(prefs.get("tema_ui") or "orc").strip()
         atual["tema_ui"] = tema or "orc"
+    if prefs.get("painel_item_sinapi") in PAINEIS_ITEM_SINAPI:
+        atual["painel_item_sinapi"] = prefs["painel_item_sinapi"]
     caminho = ui_prefs_path()
     caminho.parent.mkdir(parents=True, exist_ok=True)
     with open(caminho, "w", encoding="utf-8") as arquivo:

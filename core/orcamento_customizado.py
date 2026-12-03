@@ -573,9 +573,7 @@ def rotulo_tipo_sinapi(item, sinapi=None) -> str:
             tipo = str(linha.get("tipo", "")).strip().upper()[:1]
             if tipo in ("I", "C"):
                 return tipo
-        from core.sinapi_base import SinapiBase
-
-        if isinstance(sinapi, SinapiBase):
+        if hasattr(sinapi, "obter_tipo"):
             tipo = sinapi.obter_tipo(item.get("codigo", ""))
             if tipo in ("I", "C"):
                 return tipo

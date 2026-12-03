@@ -1,3 +1,4 @@
+import threading
 import tkinter as tk
 from copy import deepcopy
 from tkinter import messagebox, ttk
@@ -561,6 +562,7 @@ class DialogoBuscaSinapi(tk.Toplevel):
         self.fechar_unico = fechar_unico
         self._consulta_inicial = str(consulta_inicial or "").strip()
         self._ultima_largura_wrap = 0
+        self._seq_busca = 0
 
         self.title(titulo)
         self.geometry("1100x700")
@@ -870,13 +872,46 @@ class DialogoBuscaSinapi(tk.Toplevel):
             self.label_status.config(text="Selecione um estado.", fg=self._cores.perigo)
             return
 
-        resultados, mensagem, unidades = pesquisar_sinapi(
-            self.ctx.sinapi,
-            estado,
-            consulta,
-            unidade=self._unidade_selecionada(),
-            tipo=self._tipo_selecionado_sinapi(),
-        )
+        sinapi = self.ctx.sinapi
+        unidade = self._unidade_selecionada()
+        tipo = self._tipo_selecionado_sinapi()
+        self._seq_busca += 1
+        seq = self._seq_busca
+
+        def pesquisar():
+            return pesquisar_sinapi(sinapi, estado, consulta, unidade=unidade, tipo=tipo)
+
+        if not getattr(sinapi, "remota", False) or not consulta.strip():
+            self._mostrar_busca(estado, consulta, pesquisar())
+            return
+
+        # Pesquisa no servidor: roda fora da interface para a janela não travar.
+        self.label_status.config(text="Pesquisando…", fg=self._cores.texto_suave)
+        self.ctx.iniciar_consumo_fila_ui()
+
+        def executar():
+            try:
+                resultado = pesquisar()
+            except Exception as exc:  # não deixa a janela esperando para sempre
+                print("Erro na pesquisa SINAPI:", exc)
+                resultado = (None, "Não foi possível pesquisar agora. Tente de novo.", [])
+
+            def entregar():
+                try:
+                    if seq == self._seq_busca and self.winfo_exists():
+                        self._mostrar_busca(estado, consulta, resultado)
+                except tk.TclError:
+                    pass  # a janela foi fechada antes da resposta
+
+            self.ctx._agendar_na_janela(entregar)
+
+        threading.Thread(target=executar, daemon=True).start()
+
+    def _mostrar_busca(self, estado, consulta, resultado):
+        resultados, mensagem, unidades = resultado
+        if resultados is None:
+            self.label_status.config(text=mensagem, fg=self._cores.perigo)
+            return
         self._aplicar_unidades(unidades)
         self.tree.delete(*self.tree.get_children())
 

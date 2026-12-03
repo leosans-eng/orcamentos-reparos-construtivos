@@ -14,6 +14,8 @@ datas = [
 ]
 if Path('dados/idebras.dat').is_file():
     datas.append(('dados/idebras.dat', 'dados'))
+if Path('dados/sinapi_api.dat').is_file():
+    datas.append(('dados/sinapi_api.dat', 'dados'))
 datas += collect_data_files('certifi')
 datas += collect_data_files('docx')
 datas += collect_data_files('tksvg')
@@ -44,6 +46,8 @@ a = Analysis(
         'core.formatador_sinapi.service',
         'core.sinapi_base',
         'core.sinapi_busca',
+        'core.sinapi_api',
+        'ui.grafico_historico',
         'core.importacao_i9',
         'core.exportacao_planilha_orcamento',
         'core.planilha_sintetica',

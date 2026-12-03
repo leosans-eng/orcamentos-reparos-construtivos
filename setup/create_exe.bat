@@ -27,10 +27,16 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/3] Criptografando credenciais do Idebras...
+echo [2/3] Criptografando credenciais (Idebras e servidor da SINAPI)...
 "%PYTHON%" setup\empacotar_credenciais_idebras.py
 if errorlevel 1 (
     echo ERRO ao empacotar credenciais do Idebras.
+    set "EXITCODE=1"
+    goto :fim
+)
+"%PYTHON%" setup\empacotar_chave_sinapi_api.py
+if errorlevel 1 (
+    echo ERRO ao empacotar a chave do servidor da SINAPI.
     set "EXITCODE=1"
     goto :fim
 )

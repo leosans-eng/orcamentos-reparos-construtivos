@@ -1,6 +1,6 @@
 """
-Cliente do servidor da SINAPI (API AV SI): pesquisa, meses disponíveis e
-histórico de preços de um item.
+Cliente do servidor da SINAPI (API AV SI): pesquisa, meses disponíveis,
+histórico de preços de um item e itens de cada composição.
 
 A pesquisa segue as mesmas regras da busca local (core/sinapi_busca.py):
 o servidor devolve os itens que contêm cada palavra digitada (ou um
@@ -75,6 +75,62 @@ class PontoHistorico:
     valor: float | None  # None = item sem preço naquele mês/estado
 
 
+@dataclass
+class ItemComposicao:
+    tipo: str  # "I" (insumo) ou "C" (composição auxiliar)
+    codigo: str
+    descricao: str
+    unidade: str
+    coeficiente: float
+    preco: float | None  # preço do insumo ou custo da composição auxiliar
+
+    @property
+    def total(self) -> float | None:
+        return None if self.preco is None else self.coeficiente * self.preco
+
+
+@dataclass
+class Composicao:
+    codigo: str
+    descricao: str
+    unidade: str
+    custo: float | None
+    referencia: str
+    itens: list[ItemComposicao]
+
+
+@dataclass
+class VariacaoComposicao:
+    """Quanto o custo mudou entre dois meses e quais itens mais pesaram nisso."""
+    mes_anterior: str
+    mes_atual: str
+    custo_anterior: float
+    custo_atual: float
+    # (item, pontos percentuais do custo anterior), do maior impacto ao menor.
+    contribuicoes: list[tuple[ItemComposicao, float]]
+
+    @property
+    def percentual(self) -> float:
+        return (self.custo_atual / self.custo_anterior - 1) * 100
+
+
+# Classificação dos insumos na SINAPI -> grupo mostrado no resumo do custo.
+GRUPOS_CUSTO = ("Material", "Mão de obra", "Encargos complementares", "Equipamento", "Outros")
+
+
+def grupo_da_classificacao(classificacao: str) -> str:
+    texto = normalizar_texto(classificacao or "")
+    if texto.startswith("material"):
+        return "Material"
+    if texto.startswith("mao de obra"):
+        return "Mão de obra"
+    if texto.startswith("encargos"):
+        return "Encargos complementares"
+    if texto.startswith("equipamento"):
+        return "Equipamento"
+    return "Outros"
+
+
 # ---------------------------------------------------------------- chave
 
 
@@ -147,6 +203,9 @@ class ClienteSinapiApi:
         self._referencias: list[str] = []
         self._referencias_em = 0.0
         self._trava = threading.Lock()
+        # Um mês publicado não muda: composições e classificações podem ficar guardadas.
+        self._composicoes: dict[tuple, Composicao | None] = {}
+        self._classificacoes: dict[str, str] = {}
 
     @property
     def configurado(self) -> bool:
@@ -305,6 +364,114 @@ class ClienteSinapiApi:
             return []
         with ThreadPoolExecutor(min(CONSULTAS_EM_PARALELO, len(meses))) as executor:
             return list(executor.map(um_mes, meses))
+
+    # ----------------------------------------------------- composições
+
+    def composicao(
+        self, codigo: str, uf: str, *, regime: str = REGIME_NAO_DESONERADO, ref: str | None = None
+    ) -> Composicao | None:
+        """Composição com seus itens no estado, regime e mês pedidos (None se não existe)."""
+        chave = (str(codigo), uf, regime, ref)
+        with self._trava:
+            if chave in self._composicoes:
+                return self._composicoes[chave]
+        dados = self._get(f"/api/sinapi/composicoes/{codigo}", uf=uf, regime=regime, ref=ref)
+        resultado = None
+        if dados:
+            itens = [
+                ItemComposicao(
+                    tipo="C" if str(item.get("tipo", "")).upper().startswith("C") else "I",
+                    codigo=str(item.get("codigo_item", "")),
+                    descricao=str(item.get("descricao") or ""),
+                    unidade=str(item.get("unidade") or ""),
+                    coeficiente=_para_float(item.get("coeficiente")) or 0.0,
+                    preco=_para_float(item.get("preco_ou_custo")),
+                )
+                for item in dados.get("itens") or []
+            ]
+            resultado = Composicao(
+                codigo=str(dados.get("codigo", codigo)),
+                descricao=str(dados.get("descricao") or ""),
+                unidade=str(dados.get("unidade") or ""),
+                custo=_para_float(dados.get("custo")),
+                referencia=str(dados.get("ref") or ref or ""),
+                itens=itens,
+            )
+        with self._trava:
+            self._composicoes[chave] = resultado
+        return resultado
+
+    def _classificacao(self, codigo: str) -> str:
+        with self._trava:
+            if codigo in self._classificacoes:
+                return self._classificacoes[codigo]
+        dados = self._get(f"/api/sinapi/insumos/{codigo}") or {}
+        classificacao = str(dados.get("classificacao") or "")
+        with self._trava:
+            self._classificacoes[codigo] = classificacao
+        return classificacao
+
+    def divisao_do_custo(
+        self, codigo: str, uf: str, *, regime: str = REGIME_NAO_DESONERADO, ref: str | None = None
+    ) -> dict[str, float]:
+        """
+        Abre a composição até os insumos finais e soma o custo por grupo
+        (Material, Mão de obra...). Devolve {grupo: fração do total}.
+        """
+        folhas: dict[str, float] = {}
+        nivel = [(str(codigo), 1.0, frozenset())]
+        profundidade = 0
+        with ThreadPoolExecutor(CONSULTAS_EM_PARALELO) as executor:
+            while nivel and profundidade < 10:
+                profundidade += 1
+                detalhes = list(executor.map(
+                    lambda n: self.composicao(n[0], uf, regime=regime, ref=ref), nivel
+                ))
+                proximo = []
+                for (cod, quantidade, caminho), det in zip(nivel, detalhes):
+                    if det is None:
+                        continue
+                    for item in det.itens:
+                        qtd = quantidade * item.coeficiente
+                        if item.tipo == "C":
+                            if item.codigo not in caminho:  # nunca entrar em ciclo
+                                proximo.append((item.codigo, qtd, caminho | {cod}))
+                        elif item.preco is not None:
+                            folhas[item.codigo] = folhas.get(item.codigo, 0.0) + qtd * item.preco
+                nivel = proximo
+            classificacoes = dict(zip(folhas, executor.map(self._classificacao, folhas)))
+        total = sum(folhas.values())
+        if total <= 0:
+            return {}
+        grupos: dict[str, float] = {}
+        for cod, valor in folhas.items():
+            grupo = grupo_da_classificacao(classificacoes.get(cod, ""))
+            grupos[grupo] = grupos.get(grupo, 0.0) + valor / total
+        return grupos
+
+    def variacao_mes_anterior(
+        self, codigo: str, uf: str, *, regime: str = REGIME_NAO_DESONERADO
+    ) -> VariacaoComposicao | None:
+        """Compara o mês mais recente com o anterior (None se o servidor tem só um mês)."""
+        meses = self.referencias()
+        if len(meses) < 2:
+            return None
+        anterior_mes, atual_mes = meses[-2], meses[-1]
+        anterior = self.composicao(codigo, uf, regime=regime, ref=anterior_mes)
+        atual = self.composicao(codigo, uf, regime=regime, ref=atual_mes)
+        if not anterior or not atual or not anterior.custo or atual.custo is None:
+            return None
+        antes = {(i.tipo, i.codigo): i for i in anterior.itens}
+        depois = {(i.tipo, i.codigo): i for i in atual.itens}
+        contribuicoes = []
+        for chave in antes.keys() | depois.keys():
+            item = depois.get(chave) or antes[chave]
+            diferenca = ((depois[chave].total or 0.0) if chave in depois else 0.0) - (
+                (antes[chave].total or 0.0) if chave in antes else 0.0
+            )
+            contribuicoes.append((item, diferenca / anterior.custo * 100))
+        contribuicoes.sort(key=lambda par: abs(par[1]), reverse=True)
+        return VariacaoComposicao(anterior_mes, atual_mes, anterior.custo, atual.custo, contribuicoes)
 
 
 _cliente: ClienteSinapiApi | None = None

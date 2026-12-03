@@ -35,8 +35,8 @@ from ui.widgets import (
 DEBOUNCE_BUSCA_MS = 300
 UNIDADE_TODAS = "Todas"
 TEXTO_SEM_ITEM = "Selecione um item na lista para ver os detalhes e o histórico de preços."
-# Espaço reservado ao botão "Ver histórico de preços" ao lado da descrição.
-LARGURA_BOTAO_HISTORICO = 190
+# Espaço reservado aos botões "Ver insumos" e "Ver histórico de preços".
+LARGURA_BOTOES_ITEM = 330
 UFS = (
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA",
     "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
@@ -50,6 +50,54 @@ def _variacao(atual, base):
     if abs(pct) < 0.005:
         return "0,00%"
     return f"{pct:+.2f}%".replace(".", ",")
+
+
+def _numero_br(valor, casas):
+    return f"{valor:,.{casas}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _percentual(fracao, casas=1):
+    return f"{_numero_br(fracao * 100, casas)}%"
+
+
+def _coeficiente(valor):
+    """8.62 -> '8,62'; até 7 casas, sem zeros sobrando."""
+    texto = f"{valor:.7f}".rstrip("0").rstrip(".")
+    return texto.replace(".", ",")
+
+
+def _texto_divisao(divisao):
+    partes = [(g, f) for g, f in sorted(divisao.items(), key=lambda gf: gf[1], reverse=True) if f >= 0.005]
+    if not partes:
+        return ""
+    return "Divisão do custo: " + " · ".join(f"{g} {_percentual(f, 0)}" for g, f in partes)
+
+
+def _resumir(texto, limite=70):
+    texto = " ".join(str(texto).split())
+    return texto if len(texto) <= limite else texto[: limite - 1].rstrip() + "…"
+
+
+def _texto_variacao(variacao):
+    """Frase sobre a mudança do custo em relação ao mês anterior do servidor."""
+    if variacao is None:
+        return ""
+    de, para = rotulo_mes(variacao.mes_anterior), rotulo_mes(variacao.mes_atual)
+    pct = variacao.percentual
+    if abs(pct) < 0.005:
+        return f"De {de} para {para}, o custo não mudou."
+    verbo = "subiu" if pct > 0 else "caiu"
+    texto = f"De {de} para {para}, o custo {verbo} {_numero_br(abs(pct), 2)}%."
+    item, pontos = variacao.contribuicoes[0] if variacao.contribuicoes else (None, 0.0)
+    if item is not None and abs(pontos) >= 0.005:
+        def com_sinal(valor):
+            return ("+" if valor > 0 else "−") + _numero_br(abs(valor), 2)
+
+        texto += (
+            f" Maior impacto: {_resumir(item.descricao)}, que responde por "
+            f"{com_sinal(pontos)} dos {com_sinal(pct)} pontos."
+        )
+    return texto
 
 
 class ConsultaSinapiFrame(tk.Frame):
@@ -69,7 +117,11 @@ class ConsultaSinapiFrame(tk.Frame):
         self._referencia_servidor = ""
         self._meses_servidor: list[str] = []
         self._cache_historico: dict[tuple, list] = {}
-        self._historico_aberto = bool(obter_pref("historico_sinapi_aberto", False))
+        # Painel aberto embaixo: "", "historico" ou "insumos".
+        self._painel_aberto = str(obter_pref("painel_item_sinapi", "") or "")
+        self._seq_insumos = 0
+        # Itens da árvore de insumos que são composições ainda não abertas: iid -> código.
+        self._composicoes_fechadas: dict[str, str] = {}
         # (tipo, código, estado, regime) do item selecionado, ou None.
         self._item_atual: tuple | None = None
         self._montar()
@@ -240,8 +292,8 @@ class ConsultaSinapiFrame(tk.Frame):
     def _montar_historico(self):
         """
         Painel do item selecionado. Os dados do item ficam sempre visíveis;
-        gráfico e tabela só aparecem quando o usuário pede (ocupam espaço em
-        monitores menores). A escolha fica salva para as próximas vezes.
+        histórico e insumos só aparecem quando o usuário pede (ocupam espaço
+        em monitores menores), um de cada vez. A escolha fica salva.
         """
         cores = self._cores
         fundo = cores.fundo
@@ -261,11 +313,20 @@ class ConsultaSinapiFrame(tk.Frame):
             cabecalho,
             texto="",
             nome_icone="analytics-outline",
-            command=self._alternar_historico,
+            command=lambda: self._alternar_painel("historico"),
             cor_icone=cores.titulo,
             refs=self._refs_icones,
         )
-        self.botao_historico.pack(side="right", anchor="n", padx=(12, 0))
+        self.botao_historico.pack(side="right", anchor="n", padx=(6, 0))
+        self.botao_insumos = criar_botao_ttk_com_icone(
+            cabecalho,
+            texto="",
+            nome_icone="cube-outline",
+            command=lambda: self._alternar_painel("insumos"),
+            cor_icone=cores.titulo,
+            refs=self._refs_icones,
+        )
+        self.botao_insumos.pack(side="right", anchor="n", padx=(12, 0))
         self.label_item = tk.Label(
             cabecalho,
             text=TEXTO_SEM_ITEM,
@@ -310,22 +371,74 @@ class ConsultaSinapiFrame(tk.Frame):
         self.tabela_historico.pack(side="left", fill="both", expand=True)
         rolagem.pack(side="right", fill="y")
 
-        self._aplicar_visibilidade_historico()
+        self._montar_insumos(painel)
+        self._aplicar_paineis()
 
-    def _aplicar_visibilidade_historico(self):
-        if self._historico_aberto:
+    def _montar_insumos(self, painel):
+        cores = self._cores
+        fundo = cores.fundo
+        corpo = tk.Frame(painel, bg=fundo)
+        self.corpo_insumos = corpo
+
+        quadro = tk.Frame(corpo, bg=fundo)
+        quadro.pack(fill="x")
+        colunas = ("codigo", "tipo_ic", "unidade", "coeficiente", "preco", "total", "participacao")
+        self.arvore_insumos = ttk.Treeview(
+            quadro, columns=colunas, show="tree headings", height=8, selectmode="browse"
+        )
+        self.arvore_insumos.heading("#0", text="Descrição", anchor="w")
+        self.arvore_insumos.column("#0", width=420, minwidth=200, stretch=True)
+        for coluna, titulo, largura, ancora in (
+            ("codigo", "Código", 70, "center"),
+            ("tipo_ic", "I/C", 40, "center"),
+            ("unidade", "Unid.", 60, "center"),
+            ("coeficiente", "Coeficiente", 95, "e"),
+            ("preco", "Preço unit. (R$)", 115, "e"),
+            ("total", "Total (R$)", 105, "e"),
+            ("participacao", "Part.", 65, "e"),
+        ):
+            self.arvore_insumos.heading(coluna, text=titulo)
+            self.arvore_insumos.column(coluna, width=largura, minwidth=40, stretch=False, anchor=ancora)
+        rolagem = ttk.Scrollbar(quadro, orient="vertical", command=self.arvore_insumos.yview)
+        self.arvore_insumos.configure(yscrollcommand=rolagem.set)
+        self.arvore_insumos.pack(side="left", fill="both", expand=True)
+        rolagem.pack(side="right", fill="y")
+        self.arvore_insumos.bind("<<TreeviewOpen>>", self._ao_abrir_composicao)
+
+        self.label_resumo_custo = tk.Label(
+            corpo, text="", font=("Arial", 9), fg=cores.texto, bg=fundo, anchor="w", justify="left"
+        )
+        self.label_resumo_custo.pack(fill="x", pady=(6, 0))
+        # Só aparece quando o servidor tem mais de um mês para comparar.
+        self.label_variacao = tk.Label(
+            corpo, text="", font=("Arial", 9), fg=cores.texto_suave, bg=fundo, anchor="w", justify="left"
+        )
+
+    def _aplicar_paineis(self):
+        self.corpo_historico.pack_forget()
+        self.corpo_insumos.pack_forget()
+        if self._painel_aberto == "historico":
             self.corpo_historico.pack(fill="x", pady=(6, 0))
-            self.botao_historico.config(text="Ocultar histórico")
-        else:
-            self.corpo_historico.pack_forget()
-            self.botao_historico.config(text="Ver histórico de preços")
+        elif self._painel_aberto == "insumos":
+            self.corpo_insumos.pack(fill="x", pady=(6, 0))
+        self.botao_historico.config(
+            text="Ocultar histórico" if self._painel_aberto == "historico" else "Ver histórico de preços"
+        )
+        self.botao_insumos.config(
+            text="Ocultar insumos" if self._painel_aberto == "insumos" else "Ver insumos"
+        )
 
-    def _alternar_historico(self):
-        self._historico_aberto = not self._historico_aberto
-        self._aplicar_visibilidade_historico()
-        definir_pref("historico_sinapi_aberto", self._historico_aberto)
-        if self._historico_aberto:
+    def _alternar_painel(self, nome):
+        self._painel_aberto = "" if self._painel_aberto == nome else nome
+        self._aplicar_paineis()
+        definir_pref("painel_item_sinapi", self._painel_aberto)
+        self._carregar_painel()
+
+    def _carregar_painel(self):
+        if self._painel_aberto == "historico":
             self._carregar_historico()
+        elif self._painel_aberto == "insumos":
+            self._carregar_insumos()
 
     # ------------------------------------------------------- cabeçalho
 
@@ -461,7 +574,7 @@ class ConsultaSinapiFrame(tk.Frame):
         # Margem horizontal dos painéis (padx 16) + padding interno
         wrap = max(280, largura - 56)
         self.label_dica.config(wraplength=wrap)
-        self.label_item.config(wraplength=max(240, wrap - LARGURA_BOTAO_HISTORICO))
+        self.label_item.config(wraplength=max(240, wrap - LARGURA_BOTOES_ITEM))
 
     # ------------------------------------------------------------ filtros
 
@@ -620,6 +733,7 @@ class ConsultaSinapiFrame(tk.Frame):
         self.tabela_historico.delete(*self.tabela_historico.get_children())
         self.label_item.config(text=TEXTO_SEM_ITEM)
         self.grafico.mostrar_aviso("Selecione um item para ver o histórico de preços.")
+        self._limpar_insumos("Selecione uma composição para ver os insumos.")
 
     def _ao_selecionar_item(self, _event=None):
         selecionado = self.tree.selection()
@@ -637,12 +751,12 @@ class ConsultaSinapiFrame(tk.Frame):
             text=f"{codigo} · {tipo_rotulo} · {unidade} · {estado} · {rotulo_regime}\n{descricao}"
         )
         self._item_atual = (tipo_ic, codigo, estado, regime)
-        self._seq_historico += 1  # descarta um histórico ainda chegando do item anterior
+        # Descarta histórico e insumos ainda chegando do item anterior.
+        self._seq_historico += 1
+        self._limpar_insumos("")
         self.tabela_historico.delete(*self.tabela_historico.get_children())
-        if self._historico_aberto:
-            self._carregar_historico()
-        else:
-            self.grafico.mostrar_aviso("Selecione um item para ver o histórico de preços.")
+        self.grafico.mostrar_aviso("Selecione um item para ver o histórico de preços.")
+        self._carregar_painel()
 
     def _carregar_historico(self):
         """Busca (ou reaproveita) o histórico do item selecionado e desenha."""
@@ -680,6 +794,122 @@ class ConsultaSinapiFrame(tk.Frame):
         self._em_segundo_plano(
             lambda: cliente.historico(tipo_ic, codigo, estado, regime=regime), ao_terminar
         )
+
+    # ----------------------------------------------------------- insumos
+
+    def _limpar_insumos(self, mensagem):
+        self._seq_insumos += 1
+        self._composicoes_fechadas.clear()
+        self.arvore_insumos.delete(*self.arvore_insumos.get_children())
+        self.label_resumo_custo.config(text=mensagem, fg=self._cores.texto_suave)
+        self._mostrar_variacao("")
+
+    def _mostrar_variacao(self, texto):
+        self.label_variacao.config(text=texto)
+        if texto:
+            self.label_variacao.pack(fill="x")
+        else:
+            self.label_variacao.pack_forget()
+
+    def _carregar_insumos(self):
+        if self._item_atual is None:
+            self._limpar_insumos("Selecione uma composição para ver os insumos.")
+            return
+        tipo_ic, codigo, estado, regime = self._item_atual
+        if tipo_ic != "C":
+            self._limpar_insumos("Este item é um insumo. Selecione uma composição (C) para ver do que ela é feita.")
+            return
+        if not self._usando_servidor:
+            self._limpar_insumos("Os insumos vêm do servidor da SINAPI, que está sem conexão agora.")
+            return
+        if self.arvore_insumos.get_children():
+            return  # já mostrando esta composição
+        self._limpar_insumos("Carregando os insumos…")
+        seq = self._seq_insumos
+        cliente = get_cliente_sinapi_api()
+
+        def ao_terminar(composicao, erro):
+            if seq != self._seq_insumos:
+                return
+            if erro is not None or composicao is None:
+                motivo = str(erro) if isinstance(erro, SinapiApiErro) else "Não foi possível carregar os insumos."
+                self._limpar_insumos(motivo)
+                return
+            if not composicao.itens:
+                self._limpar_insumos("A SINAPI não lista itens para esta composição.")
+                return
+            self._preencher_itens("", composicao.itens, composicao.custo)
+            self.label_resumo_custo.config(text="Calculando a divisão do custo…", fg=self._cores.texto_suave)
+            self._carregar_resumo_custo(seq, codigo, estado, regime)
+
+        self._em_segundo_plano(lambda: cliente.composicao(codigo, estado, regime=regime), ao_terminar)
+
+    def _preencher_itens(self, pai, itens, custo_pai):
+        """Insere os itens de uma composição, do que mais pesa no custo ao que menos pesa."""
+        for item in sorted(itens, key=lambda i: i.total or 0.0, reverse=True):
+            participacao = (
+                _percentual(item.total / custo_pai) if item.total is not None and custo_pai else "—"
+            )
+            iid = self.arvore_insumos.insert(
+                pai,
+                "end",
+                text=item.descricao,
+                values=(
+                    item.codigo,
+                    item.tipo,
+                    item.unidade,
+                    _coeficiente(item.coeficiente),
+                    formatar_moeda_br(item.preco) if item.preco is not None else "sem preço",
+                    formatar_moeda_br(item.total) if item.total is not None else "—",
+                    participacao,
+                ),
+            )
+            if item.tipo == "C":
+                # Filho provisório só para mostrar a seta; os itens vêm ao abrir.
+                self.arvore_insumos.insert(iid, "end", text="Carregando…")
+                self._composicoes_fechadas[iid] = item.codigo
+
+    def _ao_abrir_composicao(self, _event=None):
+        iid = self.arvore_insumos.focus()
+        codigo = self._composicoes_fechadas.pop(iid, None)
+        if codigo is None or self._item_atual is None:
+            return
+        _tipo, _codigo, estado, regime = self._item_atual
+        seq = self._seq_insumos
+        cliente = get_cliente_sinapi_api()
+
+        def ao_terminar(composicao, erro):
+            if seq != self._seq_insumos or not self.arvore_insumos.exists(iid):
+                return
+            self.arvore_insumos.delete(*self.arvore_insumos.get_children(iid))
+            if erro is not None or composicao is None or not composicao.itens:
+                self.arvore_insumos.insert(iid, "end", text="Não foi possível carregar os itens.")
+                self._composicoes_fechadas[iid] = codigo  # tenta de novo ao reabrir
+                return
+            self._preencher_itens(iid, composicao.itens, composicao.custo)
+
+        self._em_segundo_plano(lambda: cliente.composicao(codigo, estado, regime=regime), ao_terminar)
+
+    def _carregar_resumo_custo(self, seq, codigo, estado, regime):
+        cliente = get_cliente_sinapi_api()
+
+        def trabalho():
+            return (
+                cliente.divisao_do_custo(codigo, estado, regime=regime),
+                cliente.variacao_mes_anterior(codigo, estado, regime=regime),
+            )
+
+        def ao_terminar(resultado, erro):
+            if seq != self._seq_insumos:
+                return
+            if erro is not None:
+                self.label_resumo_custo.config(text="")
+                return
+            divisao, variacao = resultado
+            self.label_resumo_custo.config(text=_texto_divisao(divisao), fg=self._cores.texto)
+            self._mostrar_variacao(_texto_variacao(variacao))
+
+        self._em_segundo_plano(trabalho, ao_terminar)
 
     def _mostrar_historico(self, pontos):
         dados = [(rotulo_mes(p.referencia), p.valor) for p in pontos]

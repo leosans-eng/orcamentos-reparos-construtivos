@@ -646,7 +646,13 @@ class DialogoConfiguracoes(tk.Toplevel):
         self._quadrado_sinapi.config(bg=cor_estado_sinapi(estado, self._cores))
         self._lbl_status.config(text=titulo)
         # Explicação só quando há algo a dizer além de "atualizada".
-        self._lbl_detalhe.config(text="" if estado in ("ok", "andamento") else explicacao)
+        # Sem explicação, a linha some (senão fica um espaço vazio no cartão).
+        detalhe = "" if estado in ("ok", "andamento") else (explicacao or "")
+        self._lbl_detalhe.config(text=detalhe)
+        if detalhe:
+            self._lbl_detalhe.pack(anchor="w", before=self._lbl_verificacao)
+        else:
+            self._lbl_detalhe.pack_forget()
         self._lbl_verificacao.config(text=_texto_ultima_verificacao())
 
         http = self.ctx.http_servidor_sinapi.get() if self.ctx.http_servidor_sinapi else ""

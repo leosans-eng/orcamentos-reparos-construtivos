@@ -5,12 +5,11 @@ estados_do_codigo, obter_tipo, estados, empty...). Esta classe responde a
 esses mesmos métodos, mas com dados do servidor, então nenhum módulo precisa
 saber de onde o preço veio.
 
-Como o servidor não tem uma rota que entregue o mês inteiro, cada código é
-pedido separadamente. Para a interface não esperar a internet a cada linha:
+Para a interface não esperar a internet a cada linha:
 
 - na abertura do ORC, os códigos usados nos dados salvos (orçamentos,
-  composições próprias, etapas, anomalias) são buscados em paralelo;
-- cada pedido traz o preço do código nos 27 estados de uma vez;
+  composições próprias, etapas, anomalias) vêm num pedido só (rota de lote);
+- cada código vem com o preço nos 27 estados de uma vez;
 - o que já veio fica guardado em memória (um mês publicado não muda).
 
 Se o servidor ou a internet cair no meio do uso, a base deste computador
@@ -23,7 +22,6 @@ import json
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
@@ -31,7 +29,6 @@ from typing import Callable, Iterable
 import pandas as pd
 
 from core.sinapi_api import (
-    CONSULTAS_EM_PARALELO,
     REGIME_NAO_DESONERADO,
     ClienteSinapiApi,
     SinapiApiErro,
@@ -44,7 +41,7 @@ UFS = (
     "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
 )
 
-_ROTA_POR_TIPO = {"C": "composicoes", "I": "insumos"}
+_LISTAS_DO_LOTE = (("composicoes", "C"), ("insumos", "I"))
 # Códigos SINAPI nunca começam com zero ("0033" é código de composição própria;
 # o servidor o leria como 33, que é outro item).
 _RE_CODIGO = re.compile(r"[1-9]\d{0,5}")
@@ -94,7 +91,7 @@ class Estatisticas:
         carga = f"{self.carga_codigos} códigos em {self.carga_segundos:.1f} s".replace(".", ",")
         return [
             ("Carga inicial", carga),
-            ("Pedidos de código", f"{self.pedidos} (média {media_pedido})"),
+            ("Pedidos de preço", f"{self.pedidos} (média {media_pedido})"),
             ("Esperas na tela", str(self.pedidos_na_hora)),
             ("Pesquisas", f"{self.pesquisas} (média {media_pesquisa})"),
             ("Quedas do servidor", self._texto_quedas()),
@@ -139,33 +136,39 @@ class SinapiDaApi:
 
     # ---------------------------------------------------------- servidor
 
-    def _pedir(self, codigo: str, tipo_provavel: str = "") -> _Item | None:
-        """Busca um código no servidor. Tenta a rota mais provável primeiro."""
-        ordem = ["C", "I"] if tipo_provavel != "I" else ["I", "C"]
-        for tipo in ordem:
-            inicio = time.monotonic()
-            dados = self.cliente._get(
-                f"/api/sinapi/{_ROTA_POR_TIPO[tipo]}/{codigo}",
-                ref=self.referencia,
-                regime=self.regime,
-            )
-            self.estatisticas.somar_pedido(time.monotonic() - inicio)
-            if not dados or str(dados.get("codigo", "")).strip() != codigo:
-                continue
-            precos = {}
-            for uf, valor in (dados.get("por_uf") or {}).items():
-                numero = _para_float(valor)
-                if numero is not None:
-                    precos[str(uf)] = numero
-            return _Item(
-                codigo,
-                tipo,
-                str(dados.get("descricao") or ""),
-                str(dados.get("unidade") or ""),
-                precos,
-            )
-        self.estatisticas.nao_encontrados += 1
-        return None
+    def _pedir(self, codigos: list[str], tipo_provavel: str = "") -> dict[str, _Item | None]:
+        """Busca vários códigos num pedido só (composições e insumos juntos).
+
+        Códigos que o servidor não tem voltam como None. Se um número existir
+        como composição e como insumo, fica a composição, a não ser que a
+        pesquisa tenha indicado insumo (`tipo_provavel`).
+        """
+        inicio = time.monotonic()
+        dados = self.cliente.lote(
+            [int(c) for c in codigos], ref=self.referencia, regime=self.regime
+        )
+        self.estatisticas.somar_pedido(time.monotonic() - inicio)
+        achados: dict[str, _Item] = {}
+        for lista, tipo in _LISTAS_DO_LOTE:
+            for dados_item in dados[lista]:
+                codigo = str(dados_item.get("codigo", "")).strip()
+                if codigo in achados and tipo_provavel != tipo:
+                    continue
+                precos = {}
+                for uf, valor in (dados_item.get("por_uf") or {}).items():
+                    numero = _para_float(valor)
+                    if numero is not None:
+                        precos[str(uf)] = numero
+                achados[codigo] = _Item(
+                    codigo,
+                    tipo,
+                    str(dados_item.get("descricao") or ""),
+                    str(dados_item.get("unidade") or ""),
+                    precos,
+                )
+        resultado = {codigo: achados.get(codigo) for codigo in codigos}
+        self.estatisticas.nao_encontrados += sum(item is None for item in resultado.values())
+        return resultado
 
     def _cair(self, erro: Exception) -> None:
         if self.em_reserva:
@@ -191,7 +194,7 @@ class SinapiDaApi:
         return True
 
     def pre_carregar(self, codigos: Iterable[str]) -> int:
-        """Busca em paralelo os códigos que ainda não estão guardados.
+        """Busca de uma vez os códigos que ainda não estão guardados.
 
         Levanta SinapiApiErro se o servidor falhar (quem chama decide usar a
         base local). Devolve quantos códigos foram pedidos.
@@ -200,11 +203,9 @@ class SinapiDaApi:
         faltam = [c for c in faltam if _RE_CODIGO.fullmatch(c)]
         if not faltam:
             return 0
-        with ThreadPoolExecutor(min(CONSULTAS_EM_PARALELO, len(faltam))) as executor:
-            itens = list(executor.map(self._pedir, faltam))
+        itens = self._pedir(faltam)
         with self._trava:
-            for codigo, item in zip(faltam, itens):
-                self._itens[codigo] = item
+            self._itens.update(itens)
         return len(faltam)
 
     def _item(self, codigo: str) -> _Item | None:
@@ -216,7 +217,7 @@ class SinapiDaApi:
         if not _RE_CODIGO.fullmatch(codigo):
             return None
         self.estatisticas.pedidos_na_hora += 1
-        item = self._pedir(codigo, self._tipo_pesquisado.get(codigo, ""))
+        item = self._pedir([codigo], self._tipo_pesquisado.get(codigo, ""))[codigo]
         with self._trava:
             self._itens[codigo] = item
         return item

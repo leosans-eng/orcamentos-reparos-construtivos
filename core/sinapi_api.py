@@ -8,7 +8,6 @@ sinônimo dela), e a filtragem e a ordenação finais são feitas aqui.
 
 Limitações atuais do servidor (pedidos anotados para a equipe da API):
 - cada pesquisa devolve no máximo 500 itens por tipo;
-- não há rota de histórico: o histórico é montado com uma consulta por mês;
 - a busca por código é só exata (sem "começa com").
 """
 
@@ -52,6 +51,7 @@ REGIME_PADRAO_ROTULO = "Não desonerado"
 LIMITE_POR_PEDIDO = 500
 TEMPO_LIMITE_S = 15
 CONSULTAS_EM_PARALELO = 8
+CODIGOS_POR_LOTE = 1000  # máximo aceito pela rota /api/sinapi/lote
 VALIDADE_REFERENCIAS_S = 10 * 60
 
 _ENDPOINT_POR_TIPO = {"C": "composicoes", "I": "insumos"}
@@ -214,14 +214,21 @@ class ClienteSinapiApi:
         return bool(self.chave)
 
     def _get(self, caminho: str, **params):
+        params = {k: v for k, v in params.items() if v not in (None, "")}
+        return self._enviar("GET", caminho, params=params)
+
+    def _post(self, caminho: str, corpo: dict):
+        corpo = {k: v for k, v in corpo.items() if v not in (None, "")}
+        return self._enviar("POST", caminho, json=corpo)
+
+    def _enviar(self, metodo: str, caminho: str, **kwargs):
         if not self.chave:
             raise SinapiApiErro(
                 "Este computador não tem a chave de acesso ao servidor da SINAPI."
             )
-        params = {k: v for k, v in params.items() if v not in (None, "")}
         try:
-            resposta = self._sessao.get(
-                f"{self.url}{caminho}", params=params, timeout=TEMPO_LIMITE_S
+            resposta = self._sessao.request(
+                metodo, f"{self.url}{caminho}", timeout=TEMPO_LIMITE_S, **kwargs
             )
         except requests.Timeout as exc:
             raise SinapiApiErro("O servidor da SINAPI demorou demais para responder.") from exc
@@ -258,6 +265,24 @@ class ClienteSinapiApi:
             self._referencias = meses
             self._referencias_em = time.monotonic()
         return list(meses)
+
+    # ------------------------------------------------------------- lote
+
+    def lote(self, codigos: list[int], *, ref: str = "", regime: str = REGIME_NAO_DESONERADO) -> dict:
+        """Vários códigos (composições e insumos) num pedido só, com o preço nos 27 estados.
+
+        Devolve {"composicoes": [...], "insumos": [...], "nao_encontrados": [...]}.
+        Listas maiores que o limite do servidor são divididas em mais pedidos.
+        """
+        juntos: dict = {"composicoes": [], "insumos": [], "nao_encontrados": []}
+        for inicio in range(0, len(codigos), CODIGOS_POR_LOTE):
+            parte = codigos[inicio : inicio + CODIGOS_POR_LOTE]
+            dados = self._post("/api/sinapi/lote", {"codigos": parte, "ref": ref, "regime": regime})
+            if not isinstance(dados, dict):
+                raise SinapiApiErro("O servidor da SINAPI não reconheceu o pedido de vários códigos.")
+            for chave, lista in juntos.items():
+                lista.extend(dados.get(chave) or [])
+        return juntos
 
     # --------------------------------------------------------- pesquisa
 

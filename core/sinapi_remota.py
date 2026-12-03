@@ -60,7 +60,7 @@ class _Item:
 
 @dataclass
 class Estatisticas:
-    """Números do teste de carga, mostrados nas Configurações."""
+    """Desempenho do servidor nesta sessão, mostrado nas Configurações."""
 
     pedidos: int = 0
     segundos: float = 0.0

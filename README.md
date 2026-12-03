@@ -4,16 +4,14 @@ Aplicativo desktop para elaboração de orçamentos de reparos de vícios constr
 
 Desenvolvido em **Python** com interface **Tkinter**, voltado ao uso em perícias e laudos de vícios construtivos.
 
-**Versão atual: 1.5.2**
+**Versão atual: 1.6.0**
 
-## Destaques da 1.5.0
+## Destaques da 1.6.0
 
-- **Integração com o Idebras** na Área Privativa: conjunto, planta e ambientes entram direto no orçamento
-- **Importar autor** a partir dos pareceres finalizados (pesquisa por nome e/ou conjunto, com todos os resultados de uma vez)
-- **Preencher metragens** da planta nos cômodos (piso, revestimento argamassado e cerâmico), com conferência opcional dos ambientes
-- **Estado (UF)** definido automaticamente pela cidade do conjunto (municípios IBGE)
-- **Prévia da anomalia** pela lupa, com as composições e valores usados no reparo
-- **Desfazer e refazer** (Ctrl+Z / Ctrl+Y) na Área Privativa
+- **Módulo de Área Comum**: orçamento de reparos em áreas comuns de condomínios, com várias estruturas (blocos, salão de festas etc.), desenho da planta, visão isométrica do prédio e cálculo dos quantitativos pelas anomalias
+- **ORCCAD**: desenho de plantas com ferramentas no estilo CAD, que calcula área e perímetro na hora; funciona dentro da Área Comum ou sozinho, pelo Hub
+- **SINAPI pelo servidor**: preços, pesquisas e histórico vêm do servidor da equipe; a SINAPI deste computador fica como reserva caso o servidor ou a internet caiam
+- **Consulta SINAPI renovada**: busca com palavras em qualquer ordem, escolha de regime (desonerado ou não), histórico de preços em gráfico e tabela e os insumos de cada composição
 
 ## Funcionalidades
 
@@ -24,8 +22,9 @@ Tela inicial com acesso aos módulos:
 | Módulo | Status | Descrição |
 |--------|--------|-----------|
 | **Área Privativa** | Disponível | Orçamento de reparos em unidades autônomas, com planta e autor do Idebras |
-| **Área Comum** | Em breve | Orçamento de reparos em áreas comuns |
-| **Consulta SINAPI** | Disponível | Pesquisa de composições e preços da base |
+| **Área Comum** | Disponível | Orçamento de reparos em áreas comuns de condomínios |
+| **Consulta SINAPI** | Disponível | Pesquisa de composições e insumos, com histórico de preços |
+| **ORCCAD** | Disponível | Desenho de plantas com cálculo de área e perímetro |
 | **Orçamento Customizado** | Disponível | Montagem livre do orçamento com etapas e itens |
 | **Composições Próprias** | Disponível | Cadastro de composições com insumos SINAPI ou de mercado |
 | **Etapas pré-definidas** | Disponível | Modelos de etapas com itens SINAPI e composições próprias |
@@ -46,6 +45,29 @@ Tela inicial com acesso aos módulos:
 
 A conexão com o Idebras usa `user_idebras` e `password_idebras` no arquivo `.env` **somente na máquina de desenvolvimento**. Esse arquivo não vai para o git. Ao gerar o instalador, as credenciais são **criptografadas** e embutidas no pacote (`dados/idebras.dat`): o programa descriptografa em memória, e quem abrir a pasta do ORC não encontra usuário e senha em texto.
 
+### Área Comum
+
+O orçamento é montado em três abas:
+
+1. **Dados iniciais**: o condomínio é dividido em **estruturas** (blocos padrão, blocos especiais e outras edificações, como salão de festas), cada uma com as próprias medidas, percentuais, esquadrias e planta, organizadas em partes recolhíveis (Prédio, Cobertura, Fachada, Hall). Caixas, calçadas e observações valem para o condomínio inteiro. Ao lado ficam o **ORCCAD**, a planta e a **visão isométrica** da estrutura em edição.
+2. **Anomalias**: cada anomalia escolhida traz o reparo, o local e o percentual do quantitativo; o valor é calculado a partir das medidas da aba 1. Também há as **etapas padrão** do orçamento (serviços preliminares etc.).
+3. **Orçamento**: grade de etapas e itens SINAPI ou composições próprias, com inserção por busca ou código, **UF por item**, BDI e dicas ao parar o mouse sobre as colunas editáveis.
+
+Outros recursos:
+
+- **Rascunhos** em arquivo JSON (novo, abrir, salvar e salvar como) e **salvamento automático**, oferecido de volta ao reabrir o módulo
+- Aviso ao abrir um rascunho se algum item mudou ou deixou de existir na SINAPI
+- O rodapé mostra quanto o total mudou após cada edição (ex.: `+ R$ 12.340,00`)
+- Ao salvar, o orçamento vai para o módulo **Orçamento Customizado** (banco compartilhado)
+- Cadastro das anomalias de área comum (administradores), com fatores de cálculo, em `anomalias_area_comum.json`
+
+### ORCCAD
+
+- Desenho de plantas em metros, com polilinha (tecla **L**), retângulo, **Orto**, **Polar**, snap nos pontos, guias, deslocamento (offset), mover e cotas
+- Os **cômodos** fechados são encontrados sozinhos, com área e perímetro de cada um e o total; um clique copia a medida
+- Dentro da Área Comum, uma planta por estrutura, salva no rascunho
+- Pelo Hub (**Ferramentas → ORCCAD**), funciona sozinho e salva desenhos em arquivos `.orccad`
+
 ### Orçamento Customizado
 
 - Múltiplos orçamentos salvos no **banco compartilhado** (criar, renomear, excluir e alternar entre eles)
@@ -58,6 +80,8 @@ A conexão com o Idebras usa `user_idebras` e `password_idebras` no arquivo `.en
 - **Calculadora** integrada ao módulo
 - **BDI** configurável e seleção de **estado** de referência para preços
 - **Importação** de planilhas sintéticas exportadas pelo sistema **i9**
+- Menu do botão direito na lista de orçamentos (abrir, copiar, editar nome, excluir), com **F2** para renomear e **Delete** para excluir
+- Filtros que ignoram acentos (`AGUA` encontra `ÁGUA`)
 - **Exportação** para Excel em quatro modelos:
   - **Atualização** (+ documento Word)
   - **Enviar ao Perito** (planilha com fórmulas)
@@ -79,13 +103,19 @@ A conexão com o Idebras usa `user_idebras` e `password_idebras` no arquivo `.en
 
 ### Consulta SINAPI
 
-- Busca por insumo ou composição com debounce
-- Filtro por **estado** (UF) e **unidade** de medida
-- Abre em tela cheia para facilitar a consulta
+- Busca por palavras em **qualquer ordem** (com sinônimos) ou pelo código, filtrando por **estado** (UF), **unidade** e tipo
+- Escolha do **regime**: não desonerado (padrão) ou desonerado
+- Painel do item selecionado com:
+  - **Histórico de preços** em gráfico e tabela, a partir do primeiro mês com preço do item no estado
+  - **Insumos da composição**, com as composições auxiliares abertas sob demanda, a divisão do custo (material, mão de obra, equipamento etc.) e a variação em relação ao mês anterior com preço
 
-### Atualização automática da base SINAPI
+### SINAPI pelo servidor (com reserva local)
 
-Na inicialização, o app verifica no site da Caixa se há uma referência SINAPI mais recente. Os arquivos são baixados, processados e armazenados em `sinapi/sinapi_processado/` (no PC local). Se o servidor estiver indisponível, utiliza a base local mais recente.
+Os preços, as pesquisas e o histórico da SINAPI vêm do **servidor da equipe** (API AV SI). Ao abrir o ORC, os códigos usados nos orçamentos, composições próprias, etapas e anomalias são buscados num pedido só; o que já veio fica guardado enquanto o programa estiver aberto.
+
+A **SINAPI mais recente também fica salva neste computador**, como reserva. Na inicialização, o app verifica no site da Caixa se há uma referência mais nova; os arquivos são baixados, processados e guardados em `sinapi/sinapi_processado/`. Se o servidor ou a internet caírem, o ORC passa a usar essa reserva sem interromper o trabalho, avisa no rodapé e tenta reconectar a cada minuto.
+
+O rodapé mostra a referência em uso e de onde ela vem, por exemplo `10/2026 (servidor)` ou `10/2026 (deste computador)`.
 
 ### Atualização do aplicativo
 
@@ -93,7 +123,9 @@ O app consulta o arquivo [`version.json`](version.json) no repositório GitHub e
 
 ### Configurações
 
-No hub, o botão **Configurações** abre um diálogo para **reverificar a base SINAPI** manualmente, acompanhar o status do servidor, gerenciar a conta e **escolher o tema visual** (Padrão ORC, Sun Valley, Azure ou Forest).
+No hub, o botão **Configurações** abre um diálogo para **reverificar a base SINAPI** manualmente, acompanhar o status do servidor, gerenciar a conta e **escolher o tema visual** (Padrão ORC, Sun Valley, Azure ou Forest). Trocar o tema não perde o trabalho aberto.
+
+A seção **Servidor da SINAPI** mostra se o servidor está respondendo, permite testar a conexão e traz os números da sessão (tempo da carga inicial, pedidos, pesquisas e quedas).
 
 ### API e banco compartilhados
 
@@ -105,12 +137,12 @@ Assim, qualquer computador com o ORC instalado e autenticado na mesma URL de API
 
 - **Windows** 10 ou superior
 - **Python** 3.10+ (para desenvolvimento)
-- Conexão com a internet (atualização SINAPI, conexão com a API e verificação de versão do app)
+- Conexão com a internet (preços SINAPI pelo servidor, conexão com a API, atualização da reserva SINAPI e verificação de versão do app)
 
 ## Instalação (usuário final)
 
 1. Baixe o instalador mais recente na [página de releases](https://github.com/leosans-eng/orcamento-reparos-construtivos/releases) ou pelo link em `version.json`.
-2. Execute `ORC_Instalador_1.5.2.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
+2. Execute `ORC_Instalador_1.6.0.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
 3. Abra o ORC e faça **login** com seu usuário.
 
 ## Desenvolvimento
@@ -138,6 +170,20 @@ python app.py
 
 > **Nota:** na primeira execução, o app tentará baixar a base SINAPI. Se não houver conexão, coloque manualmente um CSV processado em `sinapi/sinapi_processado/` ou um arquivo `sinapi_precos.csv` na raiz do projeto como fallback. Para pular a verificação de atualização do app durante o desenvolvimento: `$env:SKIP_UPDATE_CHECK = "1"`. Para usar a Área Privativa com o Idebras em desenvolvimento, crie um `.env` na raiz com `user_idebras` e `password_idebras`.
 
+### 4. Chave do servidor da SINAPI
+
+Em desenvolvimento, a chave fica no `.env` da raiz, na linha `api_key_sinapi=...`. Sem ela, o ORC usa a SINAPI deste computador. **Nunca** colocar a chave em código, no README ou em qualquer arquivo versionado: o `.env` e o `dados/sinapi_api.dat` estão no `.gitignore`.
+
+Ao gerar o instalador, `setup/empacotar_chave_sinapi_api.py` criptografa a chave em `dados/sinapi_api.dat`, que vai dentro do pacote (o mesmo processo das credenciais do Idebras). O executável instalado só lê essa versão criptografada.
+
+Variáveis de ambiente úteis em desenvolvimento:
+
+| Variável | Efeito |
+|----------|--------|
+| `ORC_SINAPI_LOCAL=1` | Usa só a SINAPI deste computador, sem o servidor (ex.: medir desempenho) |
+| `ORC_SINAPI_API_URL` | Troca o endereço do servidor da SINAPI |
+| `SKIP_UPDATE_CHECK=1` | Pula a verificação de nova versão do app |
+
 ## Dados: o que é compartilhado e o que fica no PC
 
 | Tipo de dado | Onde fica | Compartilhado? |
@@ -145,12 +191,15 @@ python app.py
 | Orçamentos customizados | Banco via API | Sim |
 | Composições próprias | Banco via API | Sim |
 | Etapas pré-definidas | Banco via API | Sim |
-| Base SINAPI processada | `sinapi/` na pasta do programa | Não (por máquina) |
-| Mapeamento de anomalias (`anomalias_area_privativa.json`) | Pasta do programa (substituído na atualização) | Não (por máquina) |
-| Credenciais do Idebras | Criptografadas no pacote (não há `.env` na pasta instalada) | — |
+| Preços, pesquisas e histórico SINAPI | Servidor da SINAPI (API AV SI) | Sim |
+| SINAPI de reserva (mais recente) | `sinapi/` na pasta do programa | Não (por máquina) |
+| Mapeamento de anomalias (`anomalias_area_privativa.json` e `anomalias_area_comum.json`) | Pasta do programa (substituído na atualização) | Não (por máquina) |
+| Rascunhos da Área Comum e salvamento automático | `area_comum_rascunhos/` em `%LOCALAPPDATA%\ORC\` (no desenvolvimento, em `dados_usuario/`) | Não (por máquina) |
+| Desenhos do ORCCAD avulso (`.orccad`) | `orccad_desenhos/` na mesma pasta | Não (por máquina) |
+| Credenciais do Idebras e chave do servidor da SINAPI | Criptografadas no pacote (não há `.env` na pasta instalada) | — |
 | Preferências de login (URL / usuário / senha salvos) | Configuração local do desktop | Não (por máquina) |
 
-Arquivos JSON em `%LOCALAPPDATA%\ORC\` ou `dados_usuario/` podem existir no **modo offline** / legado de testes; no fluxo normal com login, a fonte da verdade é o **banco no servidor**.
+Arquivos JSON de orçamentos, composições e etapas em `%LOCALAPPDATA%\ORC\` ou `dados_usuario/` só existem no **modo offline** / legado de testes; no fluxo normal com login, a fonte da verdade desses dados é o **banco no servidor**.
 
 ## Estrutura do projeto
 
@@ -158,6 +207,7 @@ Arquivos JSON em `%LOCALAPPDATA%\ORC\` ou `dados_usuario/` podem existir no **mo
 orcamento-reparos-construtivos/
 ├── app.py                          # Ponto de entrada, login e navegação
 ├── app_offline.py                  # Modo offline (testes, sem API)
+├── ORCCAD.py                       # Abre o ORCCAD sozinho (desenvolvimento)
 ├── app_paths.py                    # Caminhos (dev, executável e dados locais)
 ├── atualizacao.py                  # Verificação de atualização do app via GitHub
 ├── anomalias_area_privativa.json   # Mapeamento anomalia → composições SINAPI (área privativa)
@@ -170,11 +220,23 @@ orcamento-reparos-construtivos/
 │   ├── app_state.py                # Estado global, APP_VERSION, callbacks SINAPI
 │   ├── api_client.py               # Cliente HTTP da API / autenticação
 │   ├── idebras_client.py           # Login e consulta ao Idebras (conjuntos, plantas, autores)
-│   ├── idebras_secrets.py          # Criptografia das credenciais do Idebras no .exe
+│   ├── idebras_secrets.py          # Criptografia das credenciais (Idebras e SINAPI) no .exe
 │   ├── municipios_br.py            # Resolução de UF pela cidade do conjunto
 │   ├── vicios_storage.py           # Leitura/gravação de anomalias e cômodos permitidos
-│   ├── sinapi_loader.py            # Carregamento e recarga da base SINAPI
-│   ├── sinapi_busca.py             # Pesquisa na base SINAPI
+│   ├── sinapi_loader.py            # Carregamento e recarga da SINAPI deste computador
+│   ├── sinapi_busca.py             # Pesquisa na SINAPI (regras comuns ao servidor e à base local)
+│   ├── sinapi_api.py               # Cliente do servidor da SINAPI (preços, lote, histórico, insumos)
+│   ├── sinapi_remota.py            # SINAPI pelo servidor, com a base local como reserva
+│   ├── texto_busca.py              # Comparação de textos sem acentos para filtros
+│   ├── area_comum.py               # Modelo do rascunho da Área Comum
+│   ├── area_comum_anomalias.py     # Catálogo de anomalias da Área Comum
+│   ├── area_comum_calculos.py      # Quantitativos da Área Comum
+│   ├── area_comum_orcamento.py     # Orçamento da Área Comum (anomalias e etapas padrão)
+│   ├── area_comum_storage.py       # Rascunhos e salvamento automático
+│   ├── desenho_geometria.py        # Geometria e snap do ORCCAD
+│   ├── desenho_edicao.py           # Seleção, mover, apagar e cotas do ORCCAD
+│   ├── desenho_comodos.py          # Encontra os cômodos fechados de uma planta
+│   ├── orccad_storage.py           # Arquivos .orccad
 │   ├── orcamento_customizado.py    # Modelo de dados do orçamento customizado
 │   ├── orcamento_storage.py        # Persistência dos orçamentos (API)
 │   ├── composicoes_proprias.py     # Modelo de composições e componentes
@@ -191,10 +253,16 @@ orcamento-reparos-construtivos/
 │   ├── dialogo_login.py            # Tela de login (URL, usuário, senha)
 │   ├── hub.py                      # Tela inicial com cartões dos módulos
 │   ├── area_privativa.py           # Módulo de orçamento (área privativa)
+│   ├── area_comum.py               # Módulo de orçamento (área comum), abas 2 e 3
+│   ├── area_comum_dados.py         # Aba 1 da Área Comum (estruturas do condomínio)
+│   ├── dialogo_config_anomalias_area_comum.py  # Cadastro de anomalias da área comum (admin)
+│   ├── orccad.py                   # Janela do ORCCAD
+│   ├── desenho_2d.py               # Área de desenho do ORCCAD
 │   ├── orcamento_customizado.py    # Módulo de orçamento livre
 │   ├── composicoes_proprias.py     # Cadastro de composições próprias
 │   ├── etapas_predefinidas.py      # Cadastro de etapas pré-definidas
 │   ├── consulta_sinapi.py          # Módulo de consulta SINAPI
+│   ├── grafico_historico.py        # Gráfico do histórico de preços
 │   ├── dialogo_configuracoes.py    # SINAPI, conta, tema e usuários
 │   ├── temas.py                    # Temas visuais (ORC, Sun Valley, Azure, Forest)
 │   ├── dialogo_config_anomalias.py # Cadastro de anomalias (admin)
@@ -214,6 +282,7 @@ orcamento-reparos-construtivos/
     ├── orc_installer.bat           # create_exe.bat + Inno Setup
     ├── orc_installer.iss           # Definição do instalador Windows
     ├── empacotar_credenciais_idebras.py
+    ├── empacotar_chave_sinapi_api.py  # Criptografa a chave do servidor da SINAPI
     └── read_app_version.py         # Lê a versão de core/app_state.py
 ```
 
@@ -232,11 +301,11 @@ setup\orc_installer.bat
 Saídas:
 
 - `dist\ORC\ORC.exe` — executável portátil
-- `setup\output\ORC_Instalador_1.5.2.exe` — instalador Windows
+- `setup\output\ORC_Instalador_1.6.0.exe` — instalador Windows
 
 Após publicar uma nova versão, atualize `version.json` no GitHub com a versão e o link do instalador correspondente.
 
-## Base SINAPI
+## SINAPI de reserva (neste computador)
 
 | Pasta / arquivo | Descrição |
 |-----------------|-----------|
@@ -245,9 +314,23 @@ Após publicar uma nova versão, atualize `version.json` no GitHub com a versão
 | `sinapi/status.json` | Status da última verificação (gerado em runtime) |
 | `sinapi_precos.csv` | Fallback local na raiz (opcional, ignorado pelo git) |
 
-A referência SINAPI em uso aparece no rodapé da interface (ex.: `05/2026`).
+Essas pastas guardam a SINAPI de reserva. A referência em uso aparece no rodapé, com a origem: `10/2026 (servidor)` ou `10/2026 (deste computador)`.
 
 ## Histórico de versões
+
+### 1.6.0
+
+- Lançamento do módulo de **Área Comum**: condomínio com várias estruturas (blocos padrão, blocos especiais e outras edificações), três abas (Dados iniciais, Anomalias e Orçamento), rascunhos com salvamento automático e orçamento salvo no Orçamento Customizado
+- **Visão isométrica** do prédio, com platibanda, sombra e quantidade de blocos
+- **ORCCAD**: desenho de plantas no estilo CAD com área e perímetro dos cômodos; também abre sozinho pelo Hub e salva arquivos `.orccad`
+- Novas anomalias de área comum (acessibilidade, iluminação, elétrica e outras) e cadastro com fatores de cálculo
+- **SINAPI pelo servidor**: preços, pesquisas e histórico vêm do servidor da equipe, com a SINAPI deste computador como reserva e reconexão automática
+- **Consulta SINAPI**: busca com palavras em qualquer ordem, regime desonerado ou não, histórico de preços (gráfico e tabela) e insumos de cada composição
+- Configurações: seção **Servidor da SINAPI** com teste de conexão e números da sessão
+- Hub: indicador da situação da SINAPI, ícones por tipo de orçamento e navegação pelo teclado
+- Login: senha salva protegida pelo Windows e mensagens de erro mais claras
+- Trocar o tema não perde mais o trabalho aberto
+- Orçamento Customizado: menu do botão direito na lista de orçamentos, dicas nas colunas editáveis e filtros que ignoram acentos
 
 ### 1.5.2
 

@@ -508,7 +508,7 @@ class DialogoConfiguracoes(tk.Toplevel):
         )
         self._lbl_servidor_detalhe.pack(anchor="w")
 
-        # Números desta sessão (teste de carga), em duas colunas alinhadas.
+        # Desempenho do servidor nesta sessão, em duas colunas alinhadas.
         self._grade_desempenho = tk.Frame(inner, bg=cartao)
         self._grade_desempenho.pack(fill="x", pady=(10, 0))
         self._celulas_desempenho: list[tuple[tk.Label, tk.Label]] = []

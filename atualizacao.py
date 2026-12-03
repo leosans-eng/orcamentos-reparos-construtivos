@@ -26,7 +26,7 @@ from ui.widgets import aplicar_icone_janela, centralizar_janela, preparar_toplev
 
 VERSION_JSON_URL = (
     "https://raw.githubusercontent.com/leosans-eng/"
-    "orcamento-reparos-construtivos/main/version.json"
+    "orcamentos-reparos-construtivos/main/version.json"
 )
 INSTALLER_FALLBACK_NAME = "ORC_Instalador.exe"
 REQUEST_TIMEOUT_SEC = 60
@@ -285,10 +285,25 @@ class UpdateDialog(tk.Toplevel):
         )
         self.update_idletasks()
         centralizar_janela(self, root)
+        # O texto do status muda de tamanho (o caminho do instalador ou a
+        # mensagem de erro podem ocupar várias linhas). Sem isto a janela fica
+        # com a altura da abertura e os botões são cortados embaixo.
+        self.status_var.trace_add("write", lambda *_: self.after_idle(self._ajustar_altura))
 
         # Poll na thread da UI — nunca chamar after() a partir da thread de rede.
         self.after(UI_POLL_MS, self._processar_fila_ui)
         self.after(200, self.start_download)
+
+    def _ajustar_altura(self) -> None:
+        """Cresce (ou encolhe) a janela até caber todo o conteúdo, sem sair do lugar."""
+        try:
+            self.update_idletasks()
+            largura = max(self.winfo_width(), self.winfo_reqwidth())
+            self.geometry(
+                f"{largura}x{self.winfo_reqheight()}+{self.winfo_x()}+{self.winfo_y()}"
+            )
+        except tk.TclError:
+            pass
 
     def close_dialog(self, *, recusar: bool = True) -> None:
         self._cancelled = True

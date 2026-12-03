@@ -607,6 +607,11 @@ def configurar_estilos_ttk(root, *, forcar=False, tema_id: str | None = None):
                 foreground=fg_botao,
             )
 
+    if pixmap and cores.escuro:
+        # Botão desativado legível e diferente do ativo: o Forest escuro usa
+        # cinza-escuro sobre o fundo cinza e o Azure escuro usa branco.
+        style.map("TButton", foreground=[("disabled", "#8c8c8c")])
+
     style.configure("Compact.TButton", padding=(4, 1), focuscolor="none")
     if not pixmap:
         style.configure(

@@ -141,7 +141,7 @@ Assim, qualquer computador com o ORC instalado e autenticado na mesma URL de API
 
 ## Instalação (usuário final)
 
-1. Baixe o instalador mais recente na [página de releases](https://github.com/leosans-eng/orcamento-reparos-construtivos/releases) ou pelo link em `version.json`.
+1. Baixe o instalador mais recente na [página de releases](https://github.com/leosans-eng/orcamentos-reparos-construtivos/releases) ou pelo link em `version.json`.
 2. Execute `ORC_Instalador_1.6.0.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
 3. Abra o ORC e faça **login** com seu usuário.
 
@@ -150,8 +150,8 @@ Assim, qualquer computador com o ORC instalado e autenticado na mesma URL de API
 ### 1. Clonar o repositório
 
 ```bash
-git clone https://github.com/leosans-eng/orcamento-reparos-construtivos.git
-cd orcamento-reparos-construtivos
+git clone https://github.com/leosans-eng/orcamentos-reparos-construtivos.git
+cd orcamentos-reparos-construtivos
 ```
 
 ### 2. Criar ambiente virtual e instalar dependências
@@ -204,7 +204,7 @@ Arquivos JSON de orçamentos, composições e etapas em `%LOCALAPPDATA%\ORC\` ou
 ## Estrutura do projeto
 
 ```
-orcamento-reparos-construtivos/
+orcamentos-reparos-construtivos/
 ├── app.py                          # Ponto de entrada, login e navegação
 ├── app_offline.py                  # Modo offline (testes, sem API)
 ├── ORCCAD.py                       # Abre o ORCCAD sozinho (desenvolvimento)
@@ -386,4 +386,4 @@ Essas pastas guardam a SINAPI de reserva. A referência em uso aparece no rodap�
 
 ## Autor
 
-Léo Santos — [leosans-eng/orcamento-reparos-construtivos](https://github.com/leosans-eng/orcamento-reparos-construtivos)
+Léo Santos — [leosans-eng/orcamentos-reparos-construtivos](https://github.com/leosans-eng/orcamentos-reparos-construtivos)

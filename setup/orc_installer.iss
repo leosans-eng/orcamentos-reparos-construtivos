@@ -8,7 +8,7 @@
 #define MyAppName "ORC"
 #define MyAppPublisher "Léo Santos"
 #define MyAppExeName "ORC.exe"
-#define MyAppURL "https://github.com/leosans-eng/orcamento-reparos-construtivos"
+#define MyAppURL "https://github.com/leosans-eng/orcamentos-reparos-construtivos"
 #define MySourceDir "..\dist\ORC"
 
 [Setup]

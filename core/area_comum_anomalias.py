@@ -1351,9 +1351,37 @@ def quantidade_de_item(
     condomínio contam uma vez.
     """
     partes = getattr(quantitativos, "partes", None)
-    if partes is not None and _depende_da_estrutura(item):
+    if partes is None or not _depende_da_estrutura(item):
+        return _quantidade_numa_estrutura(item, quantitativos, variaveis)
+    fatores = normalizar_fatores(item or {})
+    do_condominio = [f for f in fatores if f.get("tipo_calculo") in TIPOS_FATOR_CONDOMINIO]
+    if not do_condominio:
         return sum(_quantidade_numa_estrutura(item, parte, variaveis) for parte in partes)
-    return _quantidade_numa_estrutura(item, quantitativos, variaveis)
+    # Fórmula mista: medidas das estruturas + caixas/calçadas do condomínio.
+    # Cada estrutura só conhece as próprias medidas; sem isto, os fatores do
+    # condomínio valiam 0 (ex.: tampas trocadas não geravam entulho).
+    if all(f.get("operacao") == OPERACAO_SOMAR for f in fatores[1:]):
+        # Só somas: a parte das estruturas soma bloco a bloco e a do
+        # condomínio entra uma vez.
+        das_estruturas = [f for f in fatores if f not in do_condominio]
+        item_estruturas = _aplicar_fatores_no_item(deepcopy(item), das_estruturas)
+        item_condominio = _aplicar_fatores_no_item(deepcopy(item), do_condominio)
+        return sum(
+            _quantidade_numa_estrutura(item_estruturas, parte, variaveis) for parte in partes
+        ) + _quantidade_numa_estrutura(item_condominio, quantitativos, variaveis)
+    # Com multiplicação (ex.: % tampas × pavimentos), cada estrutura usa o
+    # valor do condomínio na própria conta.
+    valores_condominio = {
+        MAPA_TIPO_QUANTITATIVO[f["tipo_calculo"]]: quantitativos.get(
+            MAPA_TIPO_QUANTITATIVO[f["tipo_calculo"]], 0.0
+        )
+        for f in do_condominio
+        if f.get("tipo_calculo") in MAPA_TIPO_QUANTITATIVO
+    }
+    return sum(
+        _quantidade_numa_estrutura(item, {**parte, **valores_condominio}, variaveis)
+        for parte in partes
+    )
 
 
 def _quantidade_numa_estrutura(item, quantitativos, variaveis) -> float:

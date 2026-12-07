@@ -2393,13 +2393,14 @@
               "tipo_sinapi": "C",
               "fatores": [
                 {
-                  "tipo_calculo": "fixo",
-                  "coeficiente": 1.0,
-                  "operacao": "multiplicar"
+                  "tipo_calculo": "variavel",
+                  "coeficiente": 0.1,
+                  "operacao": "multiplicar",
+                  "pergunta": "Quantos M² de calçadas/caminhos serão adequados?"
                 }
               ],
-              "tipo_calculo": "fixo",
-              "coeficiente": 1.0
+              "tipo_calculo": "variavel",
+              "coeficiente": 0.1
             },
             {
               "id": "de1986f4-9ebf-46a8-9113-db1adb5af426",
@@ -2411,12 +2412,13 @@
               "tipo_sinapi": "C",
               "fatores": [
                 {
-                  "tipo_calculo": "fixo",
+                  "tipo_calculo": "variavel",
                   "coeficiente": 1.0,
-                  "operacao": "multiplicar"
+                  "operacao": "multiplicar",
+                  "pergunta": "Quantos M² de calçadas/caminhos serão adequados?"
                 }
               ],
-              "tipo_calculo": "fixo",
+              "tipo_calculo": "variavel",
               "coeficiente": 1.0
             },
             {
@@ -2429,13 +2431,14 @@
               "tipo_sinapi": "C",
               "fatores": [
                 {
-                  "tipo_calculo": "fixo",
-                  "coeficiente": 1.0,
-                  "operacao": "multiplicar"
+                  "tipo_calculo": "variavel",
+                  "coeficiente": 0.5,
+                  "operacao": "multiplicar",
+                  "pergunta": "Quantos M² de calçadas/caminhos serão adequados?"
                 }
               ],
-              "tipo_calculo": "fixo",
-              "coeficiente": 1.0
+              "tipo_calculo": "variavel",
+              "coeficiente": 0.5
             },
             {
               "id": "56d7fc79-abdb-4312-aeaa-55b35246776d",
@@ -2447,13 +2450,14 @@
               "tipo_sinapi": "C",
               "fatores": [
                 {
-                  "tipo_calculo": "fixo",
-                  "coeficiente": 1.0,
-                  "operacao": "multiplicar"
+                  "tipo_calculo": "variavel",
+                  "coeficiente": 0.5,
+                  "operacao": "multiplicar",
+                  "pergunta": "Quantos M² de calçadas/caminhos serão adequados?"
                 }
               ],
-              "tipo_calculo": "fixo",
-              "coeficiente": 1.0
+              "tipo_calculo": "variavel",
+              "coeficiente": 0.5
             }
           ]
         }

@@ -326,6 +326,10 @@ class AbaDadosIniciais:
         self.vars_pct_cond = {chave: tk.StringVar() for chave in CHAVES_PCT_CONDOMINIO}
         self.cond_totais: list = []
         self.cond_qtd_pct: dict = {}
+        # Marca ao lado de cada percentual: "automático" (segue as anomalias)
+        # ou "manual ↺" (digitado; clicar volta ao automático).
+        self.marcas_pct: list = []  # (função que dá a origem, chave, Label)
+        self._estado_pct: dict = {}  # (origem, chave) -> (estado, automático, anomalias)
         self.var_blocos_residenciais = tk.StringVar()
         self.var_legenda = tk.StringVar()
         self.var_orccad = tk.StringVar()
@@ -551,6 +555,7 @@ class AbaDadosIniciais:
         )
         self.cond_totais.clear()
         self.cond_qtd_pct.clear()
+        self.marcas_pct.clear()
         for estrutura in self.estruturas:
             self._montar_estrutura(estrutura)
         self._botao_adicionar().pack(fill="x", pady=(0, 18))
@@ -692,7 +697,10 @@ class AbaDadosIniciais:
             linha += 1
         if pct:
             self._subtitulo(corpo, "Percentuais de reparos")
-            origem = estrutura.id if estrutura else LOCAL_CONDOMINIO
+            # Lida na hora: abrir um rascunho com as mesmas estruturas
+            # reaproveita os campos e só troca o id (aplicar_estruturas).
+            def origem(e=estrutura):
+                return e.id if e else LOCAL_CONDOMINIO
             self._montar_percentuais(corpo, vars_pct, qtd_pct, pct, largura,
                                      parte.get("selador"), origem)
         if (estrutura.id if estrutura else "cond", parte["id"]) in self._recolhidos:
@@ -828,13 +836,15 @@ class AbaDadosIniciais:
             entrada.pack(side="left")
             self.f._vincular_campo_numerico(entrada, percentual=True)
             entrada.bind("<FocusIn>",
-                         lambda _e, k=chave, v=var: self.f._ao_focar_percentual(k, v), add="+")
+                         lambda _e, k=chave, v=var: self.f._ao_focar_percentual(k, v, origem()),
+                         add="+")
             entrada.bind("<FocusOut>",
                          lambda _e, k=chave, w=entrada, v=var: self.f._ao_sair_percentual(
-                             k, w, v, origem),
+                             k, w, v, origem()),
                          add="+")
             tk.Label(campo, text="%", font=FONTE, fg=c.texto_suave,
                      bg=c.fundo_cartao).pack(side="left", padx=(ESPACO_UNIDADE, 0))
+            self._marca_percentual(campo, origem, chave)
             qtd = tk.Label(g, text="", font=FONTE_NEGRITO, fg=c.titulo, bg=c.fundo_cartao,
                            anchor="w", width=13)
             qtd.grid(row=linha, column=base + 2, sticky="w", padx=(ESPACO_TOTAL, 0))
@@ -847,6 +857,59 @@ class AbaDadosIniciais:
                 variable=self.f.var_duas_demaos_selador,
                 command=self.f._ao_trocar_demaos_selador,
             ).grid(row=linha, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
+    def _marca_percentual(self, campo, origem, chave):
+        c = self.c
+        marca = tk.Label(campo, text="", font=FONTE_PEQUENA, fg=c.texto_suave,
+                         bg=c.fundo_cartao, anchor="w", width=10)
+        marca.pack(side="left", padx=(6, 0))
+        marca.bind("<Button-1>", lambda _e: self._ao_clicar_marca((origem(), chave)), add="+")
+        vincular_tooltip(marca, lambda: self._dica_marca((origem(), chave)))
+        self.marcas_pct.append((origem, chave, marca))
+        self._pintar_marca(marca, (origem(), chave))
+
+    def marca_do_percentual(self, origem, chave):
+        """O rótulo da marca do campo (origem, chave), ou None."""
+        for func, c, marca in self.marcas_pct:
+            if (func(), c) == (origem, chave):
+                return marca
+        return None
+
+    def marcar_percentuais(self, estados: dict) -> None:
+        """estados: (origem, chave) -> ("auto" | "manual", automático, [(%, anomalia)])."""
+        self._estado_pct = dict(estados)
+        self.marcas_pct[:] = [m for m in self.marcas_pct if _existe(m[2])]
+        for func, chave, marca in self.marcas_pct:
+            self._pintar_marca(marca, (func(), chave))
+
+    def _pintar_marca(self, marca, par):
+        estado = (self._estado_pct.get(par) or (None,))[0]
+        c = self.c
+        if estado == "manual":
+            marca.configure(text="manual ↺", fg=c.titulo, cursor="hand2",
+                            font=(FONTE_PEQUENA[0], FONTE_PEQUENA[1], "underline"))
+        elif estado == "auto":
+            marca.configure(text="automático", fg=c.texto_suave, cursor="",
+                            font=FONTE_PEQUENA)
+        else:
+            marca.configure(text="", cursor="", font=FONTE_PEQUENA)
+
+    def _dica_marca(self, par) -> str:
+        estado, automatico, anomalias = self._estado_pct.get(par) or (None, "", [])
+        if estado is None:
+            return "Nenhuma anomalia da aba 2 usa este percentual."
+        lista = "\n".join(
+            f"• {nome}: {formatar_decimal_br(valor)}%"
+            for valor, nome in sorted(anomalias, key=lambda a: -a[0])
+        )
+        if estado == "manual":
+            return (f"Valor digitado à mão. As anomalias indicam {automatico}%:\n{lista}\n\n"
+                    "Clique para voltar ao automático.")
+        return f"Maior percentual entre as anomalias da aba 2:\n{lista}"
+
+    def _ao_clicar_marca(self, par):
+        if (self._estado_pct.get(par) or (None,))[0] == "manual":
+            self.f._voltar_percentual_automatico(*par)
 
     def _montar_observacoes(self):
         c = self.c
@@ -884,6 +947,11 @@ class AbaDadosIniciais:
         )
         self.f._entradas_caracteristicas.add(entrada)
         entrada.bind("<Escape>", lambda _e: self.f._tirar_foco_campo(), add="+")
+        # Enter confirma, como clicar fora ou apertar Tab.
+        entrada.bind("<Return>", lambda _e: self.f._tirar_foco_campo(), add="+")
+        entrada.bind("<KP_Enter>", lambda _e: self.f._tirar_foco_campo(), add="+")
+        entrada.bind("<FocusIn>", self.f._iniciar_edicao_campo, add="+")
+        entrada.bind("<FocusOut>", self.f._encerrar_edicao_campo, add="+")
         return entrada
 
     def _subtitulo(self, corpo, texto):

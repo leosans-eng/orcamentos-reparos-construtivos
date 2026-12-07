@@ -12,6 +12,8 @@ from tkinter import filedialog, messagebox, ttk
 from core.area_comum import (
     BDI_PADRAO,
     CHAVES_PCT_CONDOMINIO,
+    CHAVES_PCT_ESTRUTURA,
+    CHAVES_PCT_SO_RESIDENCIAL,
     LOCAL_CONDOMINIO,
     LOCAL_RESIDENCIAL,
     estruturas_do_local,
@@ -19,6 +21,7 @@ from core.area_comum import (
     nova_anomalia_orcamento,
     novo_rascunho,
     normalizar_rascunho,
+    quantitativos_do_rascunho,
     quantitativos_por_local,
     rascunho_tem_conteudo,
 )
@@ -340,7 +343,18 @@ class AreaComumFrame(tk.Frame):
         self.var_duas_demaos_selador = tk.BooleanVar(value=True)
         self.var_considerar_entulho = tk.BooleanVar(value=True)
         self.var_considerar_limpeza = tk.BooleanVar(value=True)
-        self._pintura_fachada_manual = False
+        # Percentuais da aba 1 digitados à mão: {(id da estrutura ou
+        # "condominio", chave)}. Os demais seguem as anomalias da aba 2.
+        self._percentuais_manuais: set[tuple[str, str]] = set()
+        self._pct_focado = None  # (origem, chave) do campo sendo digitado
+        self._pct_var_focado = None  # a variável desse campo
+        self._pct_manual_antes = False  # o campo era manual ao receber o foco?
+        self._pct_digitado = False  # houve digitação desde que recebeu o foco
+        # Total no início da edição atual: a variação do rodapé mostra a
+        # edição inteira (de 80% para 30%), não só a última tecla (3 -> 30).
+        self._base_variacao = None
+        self._edicao_campo = 0  # muda a cada campo focado (ver _encerrar_edicao_campo)
+        self._aviso_percentuais = ""
         self.var_percentual_pintura = tk.StringVar(value="—")
         self.var_valor_etapas = {
             "servicos_preliminares": tk.StringVar(value="(—)"),
@@ -781,22 +795,12 @@ class AreaComumFrame(tk.Frame):
         novo = self._escolher_local("Local da anomalia", f"Onde acontece «{nome}»?", atual)
         if novo is None or novo == atual:
             return
-        reparo = self._reparo_da_linha(linha) or {}
-        faltantes = self._coletar_percentuais_faltantes(reparo, novo)
-        if faltantes is None:
-            return
-        self._gravar_percentuais_aba1(faltantes, novo)
         linha["local"] = novo
-        self._aplicar_percentuais_aba1(
-            list(reparo.get("percentuais_aba1") or []),
-            linha.get("percentual") or "100",
-            origem_nome=nome,
-            excluir_id=linha.get("id"),
-            local=novo,
-        )
         self._marcar_sujo()
-        self._registrar_historico("Alterar local da anomalia")
         self._recalcular()
+        self._registrar_historico("Alterar local da anomalia")
+        if self._aviso_percentuais:
+            self._mostrar_feedback(self._aviso_percentuais, "green")
         self._redesenhar_anomalias_orcamento()
         if hasattr(self, "tree_anomalias") and self.tree_anomalias.exists(item_id):
             self.tree_anomalias.selection_set(item_id)
@@ -1659,6 +1663,9 @@ class AreaComumFrame(tk.Frame):
             or self._sincronizando_percentuais
         ):
             return
+        if self._pct_focado is not None and self._pct_var_focado is not None:
+            self._ao_digitar_percentual()
+            return
         self._marcar_sujo()
         self._agendar_calculo()
         self._registrar_historico("Editar dados", coalescer=True)
@@ -1775,13 +1782,17 @@ class AreaComumFrame(tk.Frame):
             except (tk.TclError, ValueError):
                 pass
         self._job_calculo = None
-        self._sincronizar_percentual_pintura_fachada()
+        self._sincronizar_percentuais_automaticos()
         # Cada local (blocos residenciais, cada outra edificação, todo o
-        # condomínio) tem os próprios quantitativos; cada anomalia usa o do seu.
+        # condomínio) tem os próprios quantitativos; cada anomalia usa o do seu,
+        # com a área cheia: o percentual que vale é o da própria anomalia.
+        # As etapas fixas (pintura, entulho) usam os percentuais da aba 1.
         dados = self.aba_dados.dados_para_calculo()
         self._locais = locais_do_rascunho(dados)
-        self._quantitativos_por_local = quantitativos_por_local(dados)
-        self._quantitativos = self._quantitativos_por_local[LOCAL_RESIDENCIAL]
+        self._quantitativos_por_local = quantitativos_por_local(
+            dados, percentuais_cheios=True
+        )
+        self._quantitativos = quantitativos_do_rascunho(dados)
         self.aba_dados.atualizar_exibicao()
         self._atualizar_rotulo_percentual_pintura()
 
@@ -1799,7 +1810,7 @@ class AreaComumFrame(tk.Frame):
         dados["anomalias_orcamento"] = list(self._anomalias_orcamento)
         dados["considerar_servicos_preliminares"] = bool(self.var_considerar_sp.get())
         dados["considerar_pintura"] = bool(self.var_considerar_pintura.get())
-        dados["pintura_fachada_manual"] = bool(self._pintura_fachada_manual)
+        dados["percentuais_manuais"] = [list(par) for par in sorted(self._percentuais_manuais)]
         dados["duas_demaos_fundo_selador"] = bool(self.var_duas_demaos_selador.get())
         dados["considerar_destinacao_entulho"] = bool(self.var_considerar_entulho.get())
         dados["considerar_limpeza_geral"] = bool(self.var_considerar_limpeza.get())
@@ -1919,13 +1930,13 @@ class AreaComumFrame(tk.Frame):
             # normalizar_rascunho já preenche os padrões dessas chaves.
             self.var_considerar_sp.set(bool(dados["considerar_servicos_preliminares"]))
             self.var_considerar_pintura.set(bool(dados["considerar_pintura"]))
-            manual = dados.get("pintura_fachada_manual")
-            if manual is None:
-                # Rascunho antigo: se o % de pintura difere do máximo das
-                # anomalias, foi ajustado à mão e não pode ser sobrescrito.
-                self._pintura_fachada_manual = self._pintura_diverge_do_maximo()
+            manuais = dados.get("percentuais_manuais")
+            if manuais is None:
+                # Rascunho antigo: um percentual diferente do que as anomalias
+                # indicam foi digitado à mão e não pode ser sobrescrito.
+                self._percentuais_manuais = self._percentuais_que_divergem()
             else:
-                self._pintura_fachada_manual = bool(manual)
+                self._percentuais_manuais = {tuple(par) for par in manuais}
             self.var_duas_demaos_selador.set(bool(dados["duas_demaos_fundo_selador"]))
             self.var_considerar_entulho.set(bool(dados["considerar_destinacao_entulho"]))
             self.var_considerar_limpeza.set(bool(dados["considerar_limpeza_geral"]))
@@ -2574,14 +2585,10 @@ class AreaComumFrame(tk.Frame):
             if not escolhido:
                 return
             reparo = reparos[nomes.index(escolhido)]
-        percentuais_novos = self._coletar_percentuais_faltantes(reparo, local)
-        if percentuais_novos is None:
-            return
         percentual = "100"
         variaveis = self._coletar_variaveis_reparo(reparo)
         if variaveis is None:
             return
-        self._gravar_percentuais_aba1(percentuais_novos, local)
         nova = nova_anomalia_orcamento(
             nome=nome,
             reparo_id=reparo.get("id"),
@@ -2590,19 +2597,14 @@ class AreaComumFrame(tk.Frame):
             variaveis=variaveis,
             local=local,
         )
-        self._aplicar_percentuais_aba1(
-            list(reparo.get("percentuais_aba1") or []),
-            percentual,
-            origem_nome=nome,
-            excluir_id=nova.get("id"),
-            local=local,
-        )
         self._anomalias_orcamento.append(nova)
         self._redesenhar_anomalias_orcamento()
         self._marcar_sujo()
-        self._registrar_historico("Adicionar anomalia")
         self._recalcular()
-        self._mostrar_feedback(f"Anomalia adicionada: {nome}.", "green")
+        self._registrar_historico("Adicionar anomalia")
+        self._mostrar_feedback(
+            f"Anomalia adicionada: {nome}. {self._aviso_percentuais}".strip(), "green"
+        )
 
     def _remover_anomalia_orcamento(self):
         selecao = self.tree_anomalias.selection()
@@ -2615,8 +2617,10 @@ class AreaComumFrame(tk.Frame):
         ]
         self._redesenhar_anomalias_orcamento()
         self._marcar_sujo()
-        self._registrar_historico("Remover anomalia")
         self._recalcular()
+        self._registrar_historico("Remover anomalia")
+        if self._aviso_percentuais:
+            self._mostrar_feedback(self._aviso_percentuais, "green")
 
     def _redesenhar_anomalias_orcamento(self, *, com_valores=True):
         """Recria as linhas da árvore.
@@ -2904,111 +2908,18 @@ class AreaComumFrame(tk.Frame):
             self.tree_anomalias.see(item_id)
 
     def _chaves_percentuais_linha(self, linha) -> list[str]:
+        """Percentuais da aba 1 que a anomalia afeta: os que o reparo declara
+        (ex.: pintura da fachada) e os que a fórmula dele usa (ex.: telhas)."""
         reparo = self._reparo_da_linha(linha) or {}
-        return list(reparo.get("percentuais_aba1") or [])
-
-    def _anomalias_que_usam_percentual(
-        self, chave, excluir_id=None, *, local=None, origem=None
-    ) -> list[dict]:
-        """Anomalias cujo reparo usa o percentual `chave` da aba 1.
-
-        local: só as que dividem estruturas com esse local (o mesmo campo da
-        aba 1). origem: só as que cobrem a estrutura (ou o condomínio) em que o
-        campo foi editado.
-        """
-        if local is not None:
-            alvo = self._ids_estruturas_do_local(local)
-        elif origem is not None and origem != LOCAL_CONDOMINIO:
-            alvo = {origem}
-        else:
-            alvo = None
-        do_condominio = chave in CHAVES_PCT_CONDOMINIO
-        resultado = []
-        excluir = str(excluir_id or "")
-        for linha in self._anomalias_orcamento:
-            if excluir and str(linha.get("id") or "") == excluir:
-                continue
-            if chave not in self._chaves_percentuais_linha(linha):
-                continue
-            local_linha = self._local_da_linha(linha)
-            if do_condominio:
-                # Caixas e calçadas só existem em Blocos residenciais e Todo o condomínio.
-                if local_linha not in (LOCAL_RESIDENCIAL, LOCAL_CONDOMINIO):
-                    continue
-            elif alvo is not None and not (alvo & self._ids_estruturas_do_local(local_linha)):
-                continue
-            resultado.append(linha)
-        return resultado
+        chaves = set(percentuais_aba1_validos(reparo.get("percentuais_aba1")))
+        chaves.update(percentuais_dos_fatores(reparo, getattr(self, "_etapa_por_id", None)))
+        return sorted(chaves)
 
     def _percentuais_iguais(self, a, b) -> bool:
         try:
             return abs(numero(a, percentual=True) - numero(b, percentual=True)) < 1e-9
         except (TypeError, ValueError):
             return str(a or "").strip() == str(b or "").strip()
-
-    def _aplicar_percentuais_aba1(
-        self,
-        chaves,
-        percentual_texto,
-        *,
-        origem_nome,
-        excluir_id=None,
-        local=LOCAL_RESIDENCIAL,
-    ) -> bool:
-        pcts = self.aba_dados.percentuais_do_local(local)
-        chaves = [
-            c
-            for c in (chaves or [])
-            if c in pcts and c != "pintura_fachada"
-        ]
-        if not chaves:
-            return False
-        novo_fmt = formatar_decimal_br(numero(percentual_texto, percentual=True))
-        conflitos = []
-        for chave in chaves:
-            atual = (pcts[chave].get() or "").strip()
-            if not atual:
-                continue
-            if self._percentuais_iguais(atual, novo_fmt):
-                continue
-            donos = self._anomalias_que_usam_percentual(
-                chave, excluir_id=excluir_id, local=local
-            )
-            conflitos.append((chave, atual, donos))
-        pular = set()
-        if conflitos:
-            linhas_msg = []
-            for chave, atual, donos in conflitos:
-                rotulo = ROTULOS_PERCENTUAIS_ABA1.get(chave, chave)
-                extra = ""
-                if donos:
-                    nomes = ", ".join(
-                        str(item.get("nome") or "anomalia") for item in donos
-                    )
-                    extra = f" (anomalia: {nomes})"
-                linhas_msg.append(f"• {rotulo}: {atual}%{extra}")
-            if not messagebox.askyesno(
-                "Porcentagem já definida",
-                "Algumas porcentagens da aba 1 já estão preenchidas:\n\n"
-                + "\n".join(linhas_msg)
-                + f"\n\nSubstituí-las por {novo_fmt}% de «{origem_nome}»?",
-                parent=self.winfo_toplevel(),
-            ):
-                pular = {chave for chave, _atual, _donos in conflitos}
-        mudou = False
-        self._sincronizando_percentuais = True
-        try:
-            for chave in chaves:
-                if chave in pular:
-                    continue
-                atual = (pcts[chave].get() or "").strip()
-                if atual and self._percentuais_iguais(atual, novo_fmt):
-                    continue
-                pcts[chave].set(novo_fmt)
-                mudou = True
-        finally:
-            self._sincronizando_percentuais = False
-        return mudou
 
     def _estilizar_tree_anomalias(self):
         """Faixas alternadas. No tema do Windows a cor da tag só vale sem o fundo travado."""
@@ -3247,28 +3158,13 @@ class AreaComumFrame(tk.Frame):
             return
         if self._percentuais_iguais(novo, linha.get("percentual") or "100"):
             return
-        chaves = self._chaves_percentuais_linha(linha)
-        if chaves:
-            rotulos = ", ".join(
-                ROTULOS_PERCENTUAIS_ABA1.get(chave, chave) for chave in chaves
-            )
-            if messagebox.askyesno(
-                "Alterar na aba 1",
-                f"Deseja também alterar na aba 1 ({rotulos}) para {novo}%?\n"
-                "Isso atualiza o orçamento automaticamente.",
-                parent=self.winfo_toplevel(),
-            ):
-                self._aplicar_percentuais_aba1(
-                    chaves,
-                    novo,
-                    origem_nome=linha.get("nome") or "",
-                    excluir_id=linha.get("id"),
-                    local=self._local_da_linha(linha),
-                )
+        # A aba 1 acompanha sozinha (maior % entre as anomalias): nada a perguntar.
         linha["percentual"] = novo
         self._marcar_sujo()
-        self._registrar_historico("Alterar percentual da anomalia")
         self._recalcular()
+        self._registrar_historico("Alterar percentual da anomalia")
+        if self._aviso_percentuais:
+            self._mostrar_feedback(self._aviso_percentuais, "green")
         self._redesenhar_anomalias_orcamento()
         if hasattr(self, "tree_anomalias") and self.tree_anomalias.exists(item_id):
             self.tree_anomalias.selection_set(item_id)
@@ -3311,142 +3207,238 @@ class AreaComumFrame(tk.Frame):
         if not escolhido or escolhido == atual:
             return
         reparo = reparos[nomes.index(escolhido)]
-        local = self._local_da_linha(linha)
-        percentuais_novos = self._coletar_percentuais_faltantes(reparo, local)
-        if percentuais_novos is None:
-            return
         variaveis = self._coletar_variaveis_reparo(
             reparo, atuais=linha.get("variaveis")
         )
         if variaveis is None:
             return
-        self._gravar_percentuais_aba1(percentuais_novos, local)
         linha["reparo_id"] = reparo.get("id") or ""
         linha["reparo_nome"] = reparo.get("nome") or escolhido
         if variaveis:
             linha["variaveis"] = variaveis
         else:
             linha.pop("variaveis", None)
-        self._aplicar_percentuais_aba1(
-            list(reparo.get("percentuais_aba1") or []),
-            linha.get("percentual") or "100",
-            origem_nome=nome,
-            excluir_id=linha.get("id"),
-            local=local,
-        )
         self._marcar_sujo()
-        self._registrar_historico("Alterar reparo da anomalia")
         self._recalcular()
+        self._registrar_historico("Alterar reparo da anomalia")
+        if self._aviso_percentuais:
+            self._mostrar_feedback(self._aviso_percentuais, "green")
         self._redesenhar_anomalias_orcamento()
         if hasattr(self, "tree_anomalias") and self.tree_anomalias.exists(item_id):
             self.tree_anomalias.selection_set(item_id)
             self.tree_anomalias.see(item_id)
 
-    def _ao_focar_percentual(self, chave, var=None):
+    def _ao_focar_percentual(self, chave, var=None, origem=None):
         """var: o campo da estrutura que está sendo editado (aba 1)."""
         var = var if var is not None else self.var_percentuais[chave]
         self._pct_em_edicao[chave] = var.get()
+        self._pct_focado = (origem, chave)
+        self._pct_var_focado = var
+        self._pct_manual_antes = (origem, chave) in self._percentuais_manuais
+        self._pct_digitado = False
+
+    def _ao_digitar_percentual(self):
+        """Cada tecla num percentual da aba 1.
+
+        O total acompanha ao vivo só quando o texto já é um número (ou conta)
+        válido: campo vazio ou "1+" no meio da digitação não recalculam. O
+        histórico ganha um passo só, ao sair do campo.
+        """
+        self._marcar_sujo()
+        self._pct_digitado = True
+        bruto = (self._pct_var_focado.get() or "").strip()
+        try:
+            parse_expressao(bruto)
+        except ValueError:
+            return
+        # Já conta como manual: salvar no meio da digitação guarda certo.
+        self._percentuais_manuais.add(self._pct_focado)
+        self._agendar_calculo()
 
     def _ao_sair_percentual(self, chave, widget, var=None, origem=None):
-        """origem: id da estrutura (ou "condominio") do campo editado na aba 1."""
+        """origem: id da estrutura (ou "condominio") do campo editado na aba 1.
+
+        Digitar um valor fixa o campo à mão: as anomalias deixam de mudá-lo.
+        Apagar o valor devolve o campo ao automático.
+        """
         self._resolver_formula(widget, percentual=True)
         var = var if var is not None else self.var_percentuais[chave]
+        digitado = self._pct_digitado
+        manual_antes = self._pct_manual_antes
+        self._pct_focado = None
+        self._pct_var_focado = None
+        self._pct_digitado = False
         if (
             self._carregando
             or self._aplicando_historico
             or self._sincronizando_percentuais
         ):
             return
-        atual = var.get()
-        anterior = self._pct_em_edicao.get(chave)
-        if str(atual or "").strip() == str(anterior or "").strip():
+        atual = str(var.get() or "").strip()
+        anterior = str(self._pct_em_edicao.get(chave) or "").strip()
+        par = (origem, chave)
+        if atual == anterior or (atual and anterior and self._percentuais_iguais(atual, anterior)):
+            # Voltou ao valor de antes: o campo volta a ser o que era.
+            if manual_antes:
+                self._percentuais_manuais.add(par)
+            else:
+                self._percentuais_manuais.discard(par)
+            if digitado:
+                self._recalcular()
             return
-        if (
-            str(atual or "").strip()
-            and str(anterior or "").strip()
-            and self._percentuais_iguais(atual, anterior)
-        ):
-            return
-        if chave == "pintura_fachada":
-            self._pintura_fachada_manual = bool(str(atual or "").strip())
-            self._marcar_sujo()
-            self._agendar_calculo()
-            return
-        ligadas = self._anomalias_que_usam_percentual(chave, origem=origem)
-        if not ligadas:
-            return
-        bruto = str(atual or "").strip()
-        if not bruto:
-            return
-        novo_fmt = formatar_decimal_br(numero(bruto, percentual=True))
-        mudou = False
-        for linha in ligadas:
-            atual_an = linha.get("percentual") or "100"
-            if self._percentuais_iguais(atual_an, novo_fmt):
-                continue
-            if messagebox.askyesno(
-                "Alterar na aba 2",
-                f"Deseja também alterar a porcentagem da anomalia "
-                f"«{linha.get('nome') or 'anomalia'}» na aba 2 de {atual_an}% "
-                f"para {novo_fmt}%?\nIsso atualiza o orçamento automaticamente.",
-                parent=self.winfo_toplevel(),
-            ):
-                linha["percentual"] = novo_fmt
-                mudou = True
-        if mudou:
-            self._redesenhar_anomalias_orcamento()
-            self._marcar_sujo()
-            self._registrar_historico("Sincronizar percentual da anomalia")
-            self._recalcular()
+        rotulo = ROTULOS_PERCENTUAIS_ABA1.get(chave, chave)
+        if atual:
+            self._percentuais_manuais.add(par)
+            if self._valor_automatico(origem, chave) is not None:
+                self._mostrar_feedback(
+                    f"{rotulo} fixado em {atual}%. As anomalias não mudam mais "
+                    "este campo; clique em “manual” para voltar ao automático.",
+                    "green",
+                    temporario=False,
+                )
+        else:
+            self._percentuais_manuais.discard(par)
+        self._marcar_sujo()
+        self._recalcular()
+        self._registrar_historico("Editar percentual")
 
-    def _percentuais_pintura_das_anomalias(self, estrutura_id=None) -> list[float]:
-        """% das anomalias de pintura que cobrem a estrutura (padrão: o 1º bloco residencial)."""
-        if estrutura_id is None:
-            primeira = self.aba_dados.primeira_residencial()
-            estrutura_id = primeira.id if primeira else None
-        valores = []
+    # ------------------------------------------- percentuais automáticos da aba 1
+    # Cada percentual da aba 1 que uma anomalia afeta (pintura, troca de
+    # revestimento, pisos, telhas...) é o MAIOR percentual entre as anomalias
+    # que acontecem naquela estrutura: se uma anomalia pede 50% da pintura da
+    # fachada e outra 100%, a fachada inteira é pintada. Sem anomalia, o campo
+    # fica vazio. Um valor digitado à mão vale até o usuário voltar ao automático.
+
+    def _campos_percentuais(self):
+        """(origem, chave, var, ids das estruturas) de cada percentual da aba 1."""
+        for estrutura in self.aba_dados.estruturas:
+            for chave in CHAVES_PCT_ESTRUTURA:
+                if not estrutura.residencial and chave in CHAVES_PCT_SO_RESIDENCIAL:
+                    continue
+                yield estrutura.id, chave, estrutura.vars_pct[chave], {estrutura.id}
+        for chave in CHAVES_PCT_CONDOMINIO:
+            # Caixas e calçadas: anomalias dos blocos residenciais ou do condomínio.
+            yield LOCAL_CONDOMINIO, chave, self.aba_dados.vars_pct_cond[chave], None
+
+    def _resumo_anomalias(self) -> list[tuple]:
+        """(chaves, local, ids das estruturas, %, nome) de cada anomalia.
+
+        Calculado uma vez por sincronização: refazer isso para cada campo da
+        aba 1 custava ~20 ms a cada recálculo.
+        """
+        resumo = []
+        ids_por_local: dict = {}
         for linha in self._anomalias_orcamento:
-            if "pintura_fachada" not in self._chaves_percentuais_linha(linha):
-                continue
-            if estrutura_id not in self._ids_estruturas_do_local(self._local_da_linha(linha)):
+            chaves = set(self._chaves_percentuais_linha(linha))
+            if not chaves:
                 continue
             try:
-                valores.append(numero(linha.get("percentual") or "100", percentual=True))
+                valor = numero(linha.get("percentual") or "100", percentual=True)
             except (TypeError, ValueError):
                 continue
-        return valores
+            local = self._local_da_linha(linha)
+            if local not in ids_por_local:
+                ids_por_local[local] = self._ids_estruturas_do_local(local)
+            resumo.append(
+                (chaves, local, ids_por_local[local], valor, str(linha.get("nome") or "anomalia"))
+            )
+        return resumo
 
-    def _pintura_diverge_do_maximo(self) -> bool:
-        valores = self._percentuais_pintura_das_anomalias()
-        if not valores:
-            return False
-        atual = (self.var_percentuais["pintura_fachada"].get() or "").strip()
-        if not atual:
-            return False
-        try:
-            return not self._percentuais_iguais(atual, max(valores))
-        except (TypeError, ValueError):
-            return True
+    def _anomalias_do_campo(self, chave, ids_estruturas, resumo=None) -> list[tuple[float, str]]:
+        """(percentual, nome) das anomalias que afetam o campo."""
+        saida = []
+        for chaves, local, ids_local, valor, nome in (
+            resumo if resumo is not None else self._resumo_anomalias()
+        ):
+            if chave not in chaves:
+                continue
+            if ids_estruturas is None:
+                if local not in (LOCAL_RESIDENCIAL, LOCAL_CONDOMINIO):
+                    continue
+            elif not ids_estruturas & ids_local:
+                continue
+            saida.append((valor, nome))
+        return saida
 
-    def _sincronizar_percentual_pintura_fachada(self):
-        """Pintura da fachada de cada estrutura = maior % das anomalias de
-        pintura que acontecem nela (se o usuário não fixou o valor à mão)."""
-        if self._pintura_fachada_manual:
-            return
+    def _valor_automatico(self, origem, chave) -> str | None:
+        """O que as anomalias indicam para o campo; None se nenhuma o afeta."""
+        for o, c, _var, ids in self._campos_percentuais():
+            if (o, c) == (origem, chave):
+                anomalias = self._anomalias_do_campo(c, ids)
+                return formatar_decimal_br(max(anomalias)[0]) if anomalias else None
+        return None
+
+    def _percentuais_que_divergem(self) -> set[tuple[str, str]]:
+        """Rascunho antigo: campos cujo valor difere do automático (foram digitados)."""
+        manuais = set()
+        resumo = self._resumo_anomalias()
+        for origem, chave, var, ids in self._campos_percentuais():
+            atual = (var.get() or "").strip()
+            if not atual:
+                continue
+            anomalias = self._anomalias_do_campo(chave, ids, resumo)
+            if not anomalias or not self._percentuais_iguais(atual, max(anomalias)[0]):
+                manuais.add((origem, chave))
+        return manuais
+
+    def _sincronizar_percentuais_automaticos(self):
+        """Atualiza os campos automáticos e as marcas "automático"/"manual"."""
+        mudancas = []
+        estados = {}
+        resumo = self._resumo_anomalias()
         self._sincronizando_percentuais = True
         try:
-            for estrutura in self.aba_dados.estruturas:
-                valores = self._percentuais_pintura_das_anomalias(estrutura.id)
-                if not valores:
-                    continue
-                fmt = formatar_decimal_br(max(valores))
-                var = estrutura.vars_pct["pintura_fachada"]
+            for origem, chave, var, ids in self._campos_percentuais():
+                anomalias = self._anomalias_do_campo(chave, ids, resumo)
+                automatico = formatar_decimal_br(max(anomalias)[0]) if anomalias else ""
                 atual = (var.get() or "").strip()
-                if atual and self._percentuais_iguais(atual, fmt):
+                if (origem, chave) in self._percentuais_manuais:
+                    if anomalias and not self._percentuais_iguais(atual, automatico):
+                        estados[(origem, chave)] = ("manual", automatico, anomalias)
+                    elif anomalias:
+                        estados[(origem, chave)] = ("auto", automatico, anomalias)
                     continue
-                var.set(fmt)
+                if anomalias:
+                    estados[(origem, chave)] = ("auto", automatico, anomalias)
+                if self._pct_focado == (origem, chave):
+                    continue  # o usuário está digitando neste campo
+                if atual == automatico or (
+                    atual and automatico and self._percentuais_iguais(atual, automatico)
+                ):
+                    continue
+                var.set(automatico)
+                mudancas.append((chave, automatico))
         finally:
             self._sincronizando_percentuais = False
+        self.aba_dados.marcar_percentuais(estados)
+        self._aviso_percentuais = self._texto_mudancas_percentuais(mudancas)
+
+    @staticmethod
+    def _texto_mudancas_percentuais(mudancas) -> str:
+        partes = []
+        for chave, valor in mudancas:
+            rotulo = ROTULOS_PERCENTUAIS_ABA1.get(chave, chave)
+            texto = f"{rotulo} {valor}%" if valor else f"{rotulo} em branco"
+            if texto not in partes:
+                partes.append(texto)
+        if not partes:
+            return ""
+        return "Aba 1 atualizada: " + ", ".join(partes) + "."
+
+    def _voltar_percentual_automatico(self, origem, chave):
+        if (origem, chave) not in self._percentuais_manuais:
+            return
+        self._percentuais_manuais.discard((origem, chave))
+        self._marcar_sujo()
+        self._recalcular()
+        self._registrar_historico("Voltar percentual ao automático")
+        rotulo = ROTULOS_PERCENTUAIS_ABA1.get(chave, chave)
+        valor = self._valor_automatico(origem, chave)
+        self._mostrar_feedback(
+            f"{rotulo} voltou ao automático ({valor}%)." if valor else
+            f"{rotulo} voltou ao automático.",
+            "green",
+        )
 
     def _atualizar_rotulo_percentual_pintura(self):
         if not hasattr(self, "var_percentual_pintura"):
@@ -3461,72 +3453,6 @@ class AreaComumFrame(tk.Frame):
             self.var_percentual_pintura.set("—")
             return
         self.var_percentual_pintura.set(f"{texto}%")
-
-    def _coletar_percentuais_faltantes(
-        self, reparo, local=LOCAL_RESIDENCIAL
-    ) -> dict[str, str] | None:
-        """Pergunta os percentuais da aba 1 que a fórmula usa e ainda estão vazios.
-
-        None se o usuário cancelar. Os que a anomalia já declara são preenchidos
-        depois com o percentual dela, então não entram nesta pergunta.
-        """
-        declarados = set(percentuais_aba1_validos((reparo or {}).get("percentuais_aba1")))
-        declarados.discard("pintura_fachada")
-        pcts = self.aba_dados.percentuais_do_local(local)
-        respostas: dict[str, str] = {}
-        for chave in percentuais_dos_fatores(
-            reparo, getattr(self, "_etapa_por_id", None)
-        ):
-            if chave in declarados or chave not in pcts:
-                continue
-            if (pcts[chave].get() or "").strip():
-                continue
-            rotulo = ROTULOS_PERCENTUAIS_ABA1.get(chave, chave)
-            valor = self._perguntar_percentual_aba1(rotulo)
-            if valor is None:
-                return None
-            respostas[chave] = valor
-        return respostas
-
-    def _perguntar_percentual_aba1(self, rotulo: str):
-        while True:
-            texto = perguntar_texto(
-                self.winfo_toplevel(),
-                "Percentual da aba 1",
-                f"«{rotulo}» está vazio na aba 1.\nQual percentual deve ser adotado?",
-                valor_inicial="",
-                texto_ok="Usar",
-                largura_entrada=12,
-            )
-            if texto is None:
-                return None
-            bruto = str(texto).strip()
-            if not bruto:
-                self._mostrar_feedback("Informe o percentual.", "red")
-                continue
-            try:
-                parse_expressao(bruto)
-                valor = numero(bruto, percentual=True)
-            except (TypeError, ValueError):
-                self._mostrar_feedback("Percentual inválido.", "red")
-                continue
-            if valor < 0:
-                self._mostrar_feedback("Percentual inválido.", "red")
-                continue
-            return formatar_decimal_br(valor)
-
-    def _gravar_percentuais_aba1(self, valores: dict[str, str], local=LOCAL_RESIDENCIAL) -> None:
-        if not valores:
-            return
-        pcts = self.aba_dados.percentuais_do_local(local)
-        self._sincronizando_percentuais = True
-        try:
-            for chave, valor in valores.items():
-                var = pcts.get(chave)
-                if var is not None:
-                    var.set(valor)
-        finally:
-            self._sincronizando_percentuais = False
 
     def _perguntar_percentual_anomalia(self, nome: str, valor_inicial: str = "100"):
         texto = perguntar_texto(
@@ -4534,8 +4460,32 @@ class AreaComumFrame(tk.Frame):
                         item["custo_unitario"] = salvo["custo_unitario"]
         self._preencher_grade()
 
+    def _iniciar_edicao_campo(self, _event=None):
+        """Um campo da aba 1 recebeu o foco: a variação do rodapé conta daqui."""
+        self._edicao_campo += 1
+        self._base_variacao = self._total_geral_ultimo
+
+    def _encerrar_edicao_campo(self, _event=None):
+        # Depois do recálculo final do campo: o percentual recalcula no
+        # próprio FocusOut; uma medida pode ainda ter o recálculo agendado.
+        edicao = self._edicao_campo
+
+        def encerrar():
+            if self._job_calculo is not None and not self._carregando:
+                self._recalcular()
+            # Tab/clique direto em outro campo: ele já marcou o próprio início.
+            if self._edicao_campo == edicao:
+                self._base_variacao = None
+
+        try:
+            self.after_idle(encerrar)
+        except tk.TclError:
+            pass
+
     def _mostrar_variacao_total(self, variacao):
         if abs(variacao) < 0.005:
+            # Ex.: digitou 3 e voltou a 30 (o valor de antes): sem variação.
+            self.var_variacao_total.set("")
             return
         if variacao > 0:
             texto = f"+ {_formatar_moeda(variacao)}"
@@ -4556,6 +4506,11 @@ class AreaComumFrame(tk.Frame):
         self._job_variacao_total = self.after(6000, self._limpar_variacao_total)
 
     def _limpar_variacao_total(self):
+        if self._job_variacao_total is not None:
+            try:
+                self.after_cancel(self._job_variacao_total)
+            except (tk.TclError, ValueError):
+                pass
         self._job_variacao_total = None
         self.var_variacao_total.set("")
 
@@ -4590,7 +4545,12 @@ class AreaComumFrame(tk.Frame):
             and not self._carregando
             and not self._aplicando_historico
         ):
-            self._mostrar_variacao_total(total - anterior)
+            # Durante a edição de um campo, compara com o total de quando ele
+            # recebeu o foco; fora disso, com o recálculo anterior.
+            base = self._base_variacao if self._base_variacao is not None else anterior
+            self._mostrar_variacao_total(total - base)
+        else:
+            self._limpar_variacao_total()
         self.var_total.set(
             f"Total geral (c/ BDI {_formatar_bdi(bdi)}%): {_formatar_moeda(total)}"
         )

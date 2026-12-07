@@ -554,13 +554,35 @@ def estruturas_do_local(dados: dict, local) -> list[dict]:
     return [e for e in estruturas if e.get("id") == local]
 
 
-def quantitativos_por_local(dados: dict) -> dict:
+def com_percentuais_cheios(dados: dict) -> dict:
+    """Cópia do rascunho com todos os percentuais da aba 1 em 100%.
+
+    As anomalias calculam sobre a área inteira e aplicam só o próprio
+    percentual (aba 2). Sem isso, um reboco de 50% virava 50% × 50% = 25%.
+    """
+    dados = dados or {}
+    copia = dict(dados)
+    copia["estruturas"] = [
+        {**e, "percentuais": {chave: "100" for chave in CHAVES_PCT_ESTRUTURA}}
+        for e in dados.get("estruturas") or []
+    ]
+    iniciais = dict(dados.get("dados_iniciais") or {})
+    iniciais["percentuais"] = {chave: "100" for chave in CHAVES_PCT_CONDOMINIO}
+    copia["dados_iniciais"] = iniciais
+    return copia
+
+
+def quantitativos_por_local(dados: dict, *, percentuais_cheios: bool = False) -> dict:
     """Quantitativos de cada local (chave do local -> QuantitativosEstruturas).
 
     Blocos residenciais e "Todo o condomínio" incluem caixas e calçadas; uma
-    outra edificação usa só as medidas dela.
+    outra edificação usa só as medidas dela. percentuais_cheios=True: o que
+    as anomalias usam (ver com_percentuais_cheios).
     """
     from core.area_comum_calculos import QuantitativosEstruturas
+
+    if percentuais_cheios:
+        dados = com_percentuais_cheios(dados)
 
     condominio = quantitativos_do_condominio(dados)
     extras = {chave: condominio.get(chave, 0.0) for chave in CHAVES_QTD_CONDOMINIO}
@@ -595,7 +617,9 @@ def novo_rascunho() -> dict:
         "anomalias_orcamento": [],
         "considerar_servicos_preliminares": True,
         "considerar_pintura": True,
-        "pintura_fachada_manual": False,
+        # Percentuais da aba 1 digitados à mão: [id da estrutura ou
+        # "condominio", chave]. Os outros acompanham as anomalias da aba 2.
+        "percentuais_manuais": [],
         "duas_demaos_fundo_selador": True,
         "considerar_destinacao_entulho": True,
         "considerar_limpeza_geral": True,
@@ -625,6 +649,21 @@ def _esquadrias_normalizadas(origem) -> list[dict]:
             extra.get("qtd_por_pav") or extra.get("quantidade")
         )
         saida.append(base)
+    return saida
+
+
+def _percentuais_manuais_normalizados(origem) -> list[list[str]] | None:
+    """[[id, chave], ...] sem repetições; None se o rascunho não tem a lista."""
+    if not isinstance(origem, (list, tuple)):
+        return None
+    conhecidas = set(CHAVES_PCT_ESTRUTURA) | set(CHAVES_PCT_CONDOMINIO)
+    saida: list[list[str]] = []
+    for par in origem:
+        if not isinstance(par, (list, tuple)) or len(par) != 2:
+            continue
+        ident, chave = _texto(par[0]), _texto(par[1])
+        if ident and chave in conhecidas and [ident, chave] not in saida:
+            saida.append([ident, chave])
     return saida
 
 
@@ -752,9 +791,10 @@ def normalizar_rascunho(dados) -> dict:
     else:
         base["considerar_pintura"] = True
     # None = rascunho antigo sem a informação; a interface decide comparando
-    # o percentual salvo com o das anomalias.
-    manual = dados.get("pintura_fachada_manual")
-    base["pintura_fachada_manual"] = None if manual is None else bool(manual)
+    # cada percentual salvo com o que as anomalias indicam.
+    base["percentuais_manuais"] = _percentuais_manuais_normalizados(
+        dados.get("percentuais_manuais")
+    )
     if "duas_demaos_fundo_selador" in dados:
         base["duas_demaos_fundo_selador"] = bool(dados.get("duas_demaos_fundo_selador"))
     if "considerar_destinacao_entulho" in dados:

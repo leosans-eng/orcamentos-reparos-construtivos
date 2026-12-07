@@ -20,6 +20,7 @@ from core.idebras_client import (
     normalizar_ambiente,
 )
 from core.municipios_br import resolver_uf_conjunto
+from core.orcamento_customizado import arredondar, totais_com_bdi, valor_linha
 from core.sinapi_busca import obter_item_sinapi
 from core.ui_prefs import definir_pref, obter_pref
 from core.vicios_storage import COMODOS_AREA_PRIVATIVA, comodos_permitidos_anomalia, nomes_anomalias
@@ -321,6 +322,8 @@ def criar_area_privativa(parent, ctx, on_voltar):
 
     lista_comodos = list(COMODOS_AREA_PRIVATIVA)
     CHAVES_METRAGEM = ("piso", "rev_arg", "rev_cer", "perimetro")
+    # A planilha da Área Privativa mostra a quantidade com 2 casas.
+    CASAS_QTD_PRIVATIVA = 2
 
     comodos_area_molhada = [
         "Banheiro",
@@ -1143,7 +1146,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
                 else:
                     valor = 0
 
-                total += quantidade * valor
+                total += valor_linha(valor, quantidade, CASAS_QTD_PRIVATIVA)
 
         return total
 
@@ -1194,7 +1197,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
                     "unidade": etapa.get("unidade", ""),
                     "quantidade": quantidade,
                     "valor_unit": valor,
-                    "total": quantidade * valor,
+                    "total": valor_linha(valor, quantidade, CASAS_QTD_PRIVATIVA),
                     "grupo": grupo_planilha,
                 })
         return linhas
@@ -1233,36 +1236,88 @@ def criar_area_privativa(parent, ctx, on_voltar):
     tree_anomalias.bind("<ButtonRelease-1>", ao_clicar_previa)
     tree_anomalias.bind("<Motion>", ao_mover_lista)
 
-    def calcular_total_geral():
-        total_itens = 0.0
-        for item in lista_anomalias:
-            total_itens += calcular_subtotal_anomalia(item)
+    def linhas_itens_orcamento(estado, *, estrito=False):
+        """Itens do orçamento como vão para a planilha.
 
-        itens_gerais = ctx.dados_json.get("itens_gerais", {})
-        estado = combo_estado.get().strip()
-        for chave, item in itens_gerais.items():
-            incluir = False
-            if item.get("tipo") == "automatico":
-                incluir = True
-            elif item.get("tipo") == "checkbox":
-                if chave == "acompanhamento_tecnico" and var_acompanhamento.get():
-                    incluir = True
+        Um por anomalia e código (cômodos somados; a repintura entra uma vez
+        por cômodo), com a quantidade em 2 casas e o total pela regra única de
+        arredondamento. A tela usa esta mesma lista, então o rodapé mostra o
+        mesmo total da planilha. Com estrito=True, erros viram ValueError.
+        """
+        agrupadas = {}
+
+        def somar(anomalia, grupo_planilha, codigo, unidade, quantidade):
+            linha_sinapi = linha_sinapi_codigo(codigo, estado) if estado else None
+            if linha_sinapi is not None:
+                descricao = linha_sinapi.get("descricao", "")
+                valor = linha_sinapi.get("custo", 0)
+            else:
+                descricao = "Código não encontrado"
+                valor = 0
+            chave = (anomalia, grupo_planilha, codigo, descricao, unidade, valor)
+            agrupadas[chave] = agrupadas.get(chave, 0.0) + quantidade
+
+        repintura_executada = set()  # (cômodo, código)
+        for item in lista_anomalias:
+            if not isinstance(item, dict):
+                continue
+            nome_anomalia = item["vicio"]
+            dados_anomalia = ctx.dados_json.get("anomalias", {}).get(nome_anomalia)
+            if not dados_anomalia:
+                if estrito:
+                    raise ValueError(f"Anomalia não encontrada no cadastro: {nome_anomalia}")
+                continue
+            grupo_reparo = dados_anomalia.get("grupo_reparo", nome_anomalia)
+            for comodo in item["comodos"]:
+                try:
+                    medidas = medidas_do_comodo(comodo, estrito=estrito)
+                except ValueError as exc:
+                    raise ValueError(f"Erro ao ler medidas do cômodo {comodo}") from exc
+                for etapa in dados_anomalia.get("etapas") or []:
+                    codigo = str(etapa["codigo_sinapi"])
+                    grupo_planilha = etapa.get("grupo_planilha", "")
+                    if grupo_planilha == "repintura":
+                        if (comodo, codigo) in repintura_executada:
+                            continue
+                        repintura_executada.add((comodo, codigo))
+                    somar(grupo_reparo, grupo_planilha, codigo, etapa["unidade"],
+                          calcular_quantidade(etapa, medidas))
+
+        for chave, item in ctx.dados_json.get("itens_gerais", {}).items():
+            incluir = item.get("tipo") == "automatico" or (
+                item.get("tipo") == "checkbox"
+                and chave == "acompanhamento_tecnico"
+                and var_acompanhamento.get()
+            )
             if not incluir:
                 continue
             for etapa in item.get("etapas", []):
-                quantidade = calcular_quantidade(etapa, {})
-                linha_sinapi = linha_sinapi_codigo(str(etapa["codigo_sinapi"]), estado)
-                valor = linha_sinapi.get("custo", 0) if linha_sinapi is not None else 0
-                total_itens += quantidade * valor
+                somar(item["descricao"], "", str(etapa["codigo_sinapi"]), etapa["unidade"],
+                      calcular_quantidade(etapa, {}))
 
-        try:
-            bdi = ler_float_seguro(entrada_bdi) / 100
-        except Exception:
-            bdi = 0
-        valor_bdi = total_itens * bdi
-        valor_eventuais = (total_itens + valor_bdi) * 0.10 if var_eventuais.get() else 0
-        aluguel = ler_float_seguro(entrada_aluguel)
-        return total_itens + valor_bdi + valor_eventuais + aluguel
+        linhas = []
+        for (anomalia, grupo_planilha, codigo, descricao, unidade, valor), qtd in agrupadas.items():
+            qtd = arredondar(qtd, CASAS_QTD_PRIVATIVA)
+            linhas.append({
+                "Anomalia": anomalia,
+                "Grupo Planilha": grupo_planilha,
+                "Código SINAPI": codigo,
+                "Descrição do item": descricao,
+                "Unid.": unidade,
+                "Valor Unit.": valor,
+                "Qtd.": qtd,
+                "Total s/ BDI": valor_linha(valor, qtd, CASAS_QTD_PRIVATIVA),
+            })
+        return linhas
+
+    def calcular_total_geral():
+        estado = combo_estado.get().strip()
+        total_itens = sum(l["Total s/ BDI"] for l in linhas_itens_orcamento(estado))
+        bdi = ler_float_seguro(entrada_bdi)
+        _sem_bdi, _valor_bdi, total_com_bdi = totais_com_bdi(total_itens, bdi)
+        valor_eventuais = arredondar(total_com_bdi * 0.10) if var_eventuais.get() else 0
+        aluguel = arredondar(ler_float_seguro(entrada_aluguel))
+        return arredondar(total_com_bdi + valor_eventuais + aluguel)
 
     def atualizar_total_rodape():
         var_total.set(f"Total geral: {formatar_moeda_br(calcular_total_geral())}")
@@ -1346,137 +1401,15 @@ def criar_area_privativa(parent, ctx, on_voltar):
             )
             return
 
-        linhas = []
+        try:
+            estado = obter_estado()
+            linhas = linhas_itens_orcamento(estado, estrito=True)
+        except ValueError as exc:
+            if str(exc):
+                mostrar_feedback(str(exc), "red")
+            return
 
-        # controle para evitar duplicação de repintura por cômodo/código
-        repintura_executada = set() # (comodo, codigo_sinapi)
-
-        # Para ANOMALIAS selecionadas
-
-        for item in lista_anomalias:
-            if not isinstance(item, dict):
-                print("Item inválido na lista:", item)
-                continue
-
-            nome_anomalia = item["vicio"]
-            comodos_afetados = item["comodos"]
-            dados_anomalia = ctx.dados_json.get("anomalias", {}).get(nome_anomalia)
-            if not dados_anomalia:
-                mostrar_feedback(
-                    f"Anomalia não encontrada no cadastro: {nome_anomalia}",
-                    "red",
-                )
-                return
-            grupo_reparo = dados_anomalia.get("grupo_reparo", nome_anomalia)
-            etapas = dados_anomalia["etapas"]
-
-            for comodo in comodos_afetados:
-                try:
-                    medidas = medidas_do_comodo(comodo, estrito=True)
-                except Exception as e:
-                    print("ERRO:", e)
-                    mostrar_feedback(
-                        f"Erro ao ler medidas do cômodo {comodo}",
-                        "red"
-                    )
-
-                    return
-
-                for ordem, etapa in enumerate(etapas):
-
-                    quantidade = calcular_quantidade(etapa, medidas)
-
-                    codigo = str(etapa["codigo_sinapi"])
-                    grupo_planilha = etapa.get("grupo_planilha", "")
-                    # Se for repintura, só adiciona se não foi feita para este cômodo/código
-                    if grupo_planilha == "repintura":
-                        chave_repintura = (comodo, codigo)
-                        if chave_repintura in repintura_executada:
-                            continue
-                        repintura_executada.add(chave_repintura)
-
-                    estado = obter_estado()
-
-                    linha_sinapi = linha_sinapi_codigo(codigo, estado)
-                    if linha_sinapi is not None:
-                        descricao = linha_sinapi.get("descricao", "")
-                        valor = linha_sinapi.get("custo", 0)
-                    else:
-                        descricao = "Código não encontrado"
-                        valor = 0
-
-                    total = quantidade * valor
-
-                    linhas.append({
-                        "Anomalia": grupo_reparo,
-                        "Grupo Planilha": grupo_planilha,
-                        "Ordem": ordem,
-                        "Código SINAPI": codigo,
-                        "Descrição do item": descricao,
-                        "Unid.": etapa["unidade"],
-                        "Qtd.": round(quantidade, 2),
-                        "Valor Unit.": valor,
-                        "Total s/ BDI": round(total, 2)
-                    })
-
-        # Para ITENS GERAIS que irão em todos os orçamentos
-
-        itens_gerais = ctx.dados_json.get("itens_gerais", {})
-
-        for chave, item in itens_gerais.items():
-
-            incluir = False
-
-            if item.get("tipo") == "automatico":
-                incluir = True
-
-            elif item.get("tipo") == "checkbox":
-                if chave == "acompanhamento_tecnico" and var_acompanhamento.get():
-                    incluir = True
-
-            if not incluir:
-                continue
-
-            for ordem, etapa in enumerate(item["etapas"]):
-
-                quantidade = calcular_quantidade(etapa, {})
-
-                codigo = str(etapa["codigo_sinapi"])
-                estado = obter_estado()
-
-                linha_sinapi = linha_sinapi_codigo(codigo, estado)
-                if linha_sinapi is not None:
-                    descricao = linha_sinapi.get("descricao", "")
-                    valor = linha_sinapi.get("custo", 0)
-                else:
-                    descricao = "Código não encontrado"
-                    valor = 0
-
-                total = quantidade * valor
-
-                linhas.append({
-                    "Anomalia": item["descricao"],
-                    "Grupo Planilha": "",
-                    "Ordem": ordem,
-                    "Código SINAPI": codigo,
-                    "Descrição do item": descricao,
-                    "Unid.": etapa["unidade"],
-                    "Qtd.": round(quantidade, 2),
-                    "Valor Unit.": valor,
-                    "Total s/ BDI": round(total, 2)
-                })
-
-        # Criação do DataFrame 
         df = pd.DataFrame(linhas)
-
-        df = df.groupby(
-            ["Anomalia", "Grupo Planilha","Código SINAPI", "Descrição do item", "Unid.", "Valor Unit."],
-            as_index=False,
-            sort=False
-        ).agg({
-            "Qtd.": "sum",
-            "Total s/ BDI": "sum"
-        })
 
         def ordem_grupo_planilha(grupo):
             if grupo == "repintura":
@@ -1560,7 +1493,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
             mostrar_feedback("BDI inválido.", "red")
             return
 
-        valor_bdi = total_geral * bdi
+        _sem_bdi, valor_bdi, total_com_bdi = totais_com_bdi(total_geral, float(bdi_str))
 
         linha_bdi = pd.DataFrame([{
             "Código SINAPI": "",
@@ -1576,8 +1509,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
         # --------- #
         # EVENTUAIS #
         # --------- #
-        base_eventuais = total_geral + valor_bdi
-        valor_eventuais = base_eventuais * 0.10 if var_eventuais.get() else 0
+        valor_eventuais = arredondar(total_com_bdi * 0.10) if var_eventuais.get() else 0
 
         if var_eventuais.get():
             linha_eventuais = pd.DataFrame([{
@@ -1616,7 +1548,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
         # ----------- #
         # TOTAL FINAL #
         # ----------- #
-        total_final = total_geral + valor_bdi + valor_eventuais + aluguel
+        total_final = arredondar(total_com_bdi + valor_eventuais + arredondar(aluguel))
 
         linha_total_final = pd.DataFrame([{
             "Código SINAPI": "",

@@ -27,10 +27,14 @@ from core.formatador_sinapi.comum import (
 )
 from core.orcamento_customizado import (
     TIPO_COMPOSICAO_PROPRIA,
+    CASAS_QUANTIDADE,
     TIPO_SINAPI,
+    arredondar,
     estado_efetivo_item,
     item_usa_estado_alternativo,
     sincronizar_precos_sinapi_no_orcamento,
+    totais_com_bdi,
+    valor_linha,
 )
 from core.planilha_sintetica import gerar_planilha_sintetica
 
@@ -158,9 +162,9 @@ def _linha_dataframe(codigo, descricao, unidade, quantidade, valor_unit) -> dict
         "Código SINAPI": str(codigo or "").strip() or "—",
         "Descrição do item": str(descricao or "").strip(),
         "Unid.": str(unidade or "").strip(),
-        "Qtd.": round(quantidade, 4),
-        "Valor Unit.": round(valor_unit, 2),
-        "Total s/ BDI": round(valor_unit * quantidade, 2),
+        "Qtd.": arredondar(quantidade, CASAS_QUANTIDADE),
+        "Valor Unit.": arredondar(valor_unit, 2),
+        "Total s/ BDI": valor_linha(valor_unit, quantidade),
     }
 
 
@@ -221,7 +225,7 @@ def montar_dataframe_orcamento_customizado(orcamento, catalogo, sinapi, estado: 
             )
             continue
 
-        subtotal_grupo = round(subtotal_grupo, 2)
+        subtotal_grupo = arredondar(subtotal_grupo, 2)
         total_sem_bdi += subtotal_grupo
 
         linhas.append(
@@ -236,10 +240,8 @@ def montar_dataframe_orcamento_customizado(orcamento, catalogo, sinapi, estado: 
         )
         linhas.extend(itens_linhas)
 
-    total_sem_bdi = round(total_sem_bdi, 2)
     bdi_percent = float(orcamento.bdi_percent)
-    valor_bdi = round(total_sem_bdi * bdi_percent / 100, 2)
-    total_final = round(total_sem_bdi + valor_bdi, 2)
+    total_sem_bdi, valor_bdi, total_final = totais_com_bdi(total_sem_bdi, bdi_percent)
 
     linhas.append(
         {

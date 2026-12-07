@@ -169,7 +169,7 @@ def formatar_modelo2(
         else:
             un = str(ws_origem.cell(row=row_idx, column=6).value or "").strip()
             ws_destino.append(
-                [codigo, descricao, un, qtd, preco_s_bdi, f"=D{num_linha_atual}*E{num_linha_atual}"]
+                [codigo, descricao, un, qtd, preco_s_bdi, f"=ROUND(D{num_linha_atual}*E{num_linha_atual},2)"]
             )
             for c_idx in range(1, 7):
                 celula = ws_destino.cell(row=num_linha_atual, column=c_idx)
@@ -243,7 +243,7 @@ def formatar_modelo2(
         cel_e.font = font_secao
         cel_e.fill = fill_secao
         cel_e.alignment = align_direita
-        atribuir_valor(cel_e, f"=E{linha1}*D{linha2}")
+        atribuir_valor(cel_e, f"=ROUND(E{linha1}*D{linha2},2)")
         cel_e.number_format = FORMATO_MOEDA
 
         linha3 = linha2 + 1

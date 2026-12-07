@@ -20,8 +20,12 @@ from core.formatador_sinapi.comum import (
 )
 from core.orcamento_customizado import (
     TIPO_COMPOSICAO_PROPRIA,
+    CASAS_QUANTIDADE,
     TIPO_SINAPI,
+    arredondar,
     custo_unitario_com_bdi,
+    totais_com_bdi,
+    valor_linha,
 )
 from core.sinapi_busca import TIPO_COMPOSICAO, TIPO_INSUMO, nome_tipo_sinapi
 
@@ -73,15 +77,14 @@ def _preencher_cabecalho(ws, orcamento, estado: str, referencia_rotulo: str) -> 
 
 
 def _dados_valores(preco_s, quantidade, bdi: float):
+    # Os valores gravados são os que aparecem: Qtd × Preço = Total na calculadora.
     preco_c = custo_unitario_com_bdi(preco_s, bdi)
-    total_s = round(preco_s * quantidade, 2)
-    total_c = round(preco_c * quantidade, 2)
     return {
-        "quantidade": quantidade,
-        "preco_s": round(preco_s, 2),
-        "preco_c": round(preco_c, 2),
-        "total_s": total_s,
-        "total_c": total_c,
+        "quantidade": arredondar(quantidade, CASAS_QUANTIDADE),
+        "preco_s": arredondar(preco_s, 2),
+        "preco_c": preco_c,
+        "total_s": valor_linha(preco_s, quantidade),
+        "total_c": valor_linha(preco_c, quantidade),
     }
 
 
@@ -190,8 +193,8 @@ def gerar_planilha_sintetica(
             subtotal_grupo_s += dados["total_s"]
             subtotal_grupo_c += dados["total_c"]
 
-        subtotal_grupo_s = round(subtotal_grupo_s, 2)
-        subtotal_grupo_c = round(subtotal_grupo_c, 2)
+        subtotal_grupo_s = arredondar(subtotal_grupo_s, 2)
+        subtotal_grupo_c = arredondar(subtotal_grupo_c, 2)
         if itens:
             total_sem_bdi += subtotal_grupo_s
 
@@ -218,9 +221,7 @@ def gerar_planilha_sintetica(
             ws.cell(row=linha, column=11, value=dados["total_c"])
             linha += 1
 
-    total_sem_bdi = round(total_sem_bdi, 2)
-    valor_bdi = round(total_sem_bdi * bdi / 100, 2)
-    total_final = round(total_sem_bdi + valor_bdi, 2)
+    total_sem_bdi, valor_bdi, total_final = totais_com_bdi(total_sem_bdi, bdi)
 
     linha += 1
     ws.cell(row=linha, column=9, value="Total sem BDI")

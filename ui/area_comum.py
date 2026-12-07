@@ -74,6 +74,8 @@ from core.orcamento_customizado import (
     rotulo_tipo_sinapi,
     sincronizar_precos_sinapi_no_orcamento,
     subtotal_item,
+    totais_com_bdi,
+    totais_item,
 )
 from core.orcamento_conversao import novo_id
 from core.orcamento_storage import (
@@ -4401,25 +4403,20 @@ class AreaComumFrame(tk.Frame):
         return True
 
     def _subtotal_grupo_calculado(self, grupo, bdi, catalogo, estado):
-        total = 0.0
-        for item in grupo.get("itens", []):
-            if item["tipo"] == TIPO_SINAPI:
-                total += subtotal_item(item, bdi)
-            elif item["tipo"] == TIPO_COMPOSICAO_PROPRIA:
-                custo_unit, _ = custo_composicao_propria_item(
-                    item, catalogo, self.ctx.sinapi, estado
-                )
-                sub = custo_unit * item["quantidade"]
-                if bdi:
-                    sub = custo_unitario_com_bdi(custo_unit, bdi) * item["quantidade"]
-                total += sub
-        return total
+        """Soma das linhas da etapa (com BDI: coluna "Total c/ BDI", informativa)."""
+        return sum(
+            totais_item(item, catalogo, self.ctx.sinapi, estado, bdi)[1]
+            for item in grupo.get("itens", [])
+        )
 
     def _total_geral_calculado(self, bdi, catalogo, estado):
-        return sum(
-            self._subtotal_grupo_calculado(g, bdi, catalogo, estado)
+        """Total final pela regra única: linhas sem BDI somadas e BDI sobre o total."""
+        sem_bdi = sum(
+            totais_item(item, catalogo, self.ctx.sinapi, estado)[0]
             for g in self.orcamento.grupos
+            for item in g.get("itens", [])
         )
+        return totais_com_bdi(sem_bdi, bdi)[2]
 
     def _atualizar_preview_orcamento(self):
         uf = estado_do_combo(self.var_uf.get())
@@ -4655,7 +4652,9 @@ class AreaComumFrame(tk.Frame):
                         item, catalogo, self.ctx.sinapi, estado_atual
                     )
                     custo_bdi = custo_unitario_com_bdi(custo_unit, bdi)
-                    total_item = custo_bdi * item["quantidade"]
+                    total_item = totais_item(
+                        item, catalogo, self.ctx.sinapi, estado_atual, bdi
+                    )[1]
                     usa_uf_alt = item_usa_estado_alternativo(
                         item, estado_atual, catalogo, self.ctx.sinapi
                     )

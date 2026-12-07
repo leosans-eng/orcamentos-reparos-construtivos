@@ -7,12 +7,43 @@ ou composições próprias (placeholder para implementação futura).
 
 import uuid
 from copy import deepcopy
+from decimal import ROUND_HALF_UP, Decimal
 
 TIPO_GRUPO = "grupo"
 TIPO_SINAPI = "sinapi"
 TIPO_COMPOSICAO_PROPRIA = "composicao_propria"
 
 BDI_PADRAO = 30.62
+
+# Regra única de arredondamento (tela, Excel e Word):
+# - preço unitário em 2 casas e quantidade em 4 casas, como aparecem nos documentos;
+# - total de cada linha = preço × quantidade, em 2 casas (fecha na calculadora);
+# - BDI aplicado uma vez, sobre o total sem BDI.
+CASAS_QUANTIDADE = 4
+
+
+def arredondar(valor, casas: int = 2) -> float:
+    """Arredondamento comercial (0,005 sobe), como na calculadora e no Excel.
+
+    O round() do Python arredonda 2,675 para 2,67 (por causa da representação
+    binária e do "arredondamento do banqueiro"); aqui ele vira 2,68.
+    """
+    texto = f"{float(valor or 0):.10f}"
+    return float(Decimal(texto).quantize(Decimal(1).scaleb(-casas), rounding=ROUND_HALF_UP))
+
+
+def valor_linha(preco_unitario, quantidade, casas_quantidade: int = CASAS_QUANTIDADE) -> float:
+    """Total de uma linha: preço (2 casas) × quantidade (como aparece), em 2 casas."""
+    return arredondar(
+        arredondar(preco_unitario, 2) * arredondar(quantidade, casas_quantidade), 2
+    )
+
+
+def totais_com_bdi(total_sem_bdi, bdi_percent) -> tuple[float, float, float]:
+    """(total sem BDI, valor do BDI, total final), com o BDI sobre o total."""
+    sem_bdi = arredondar(total_sem_bdi, 2)
+    valor_bdi = arredondar(sem_bdi * float(bdi_percent or 0) / 100, 2)
+    return sem_bdi, valor_bdi, arredondar(sem_bdi + valor_bdi, 2)
 
 
 def _novo_id():
@@ -146,30 +177,69 @@ def aplicar_bdi(valor, bdi_percent):
 
 
 def custo_unitario_com_bdi(custo_unitario, bdi_percent):
-    return aplicar_bdi(custo_unitario, bdi_percent)
+    """Preço com BDI como aparece na coluna "c/ BDI": 2 casas, sobre o preço de 2 casas."""
+    return arredondar(aplicar_bdi(arredondar(custo_unitario, 2), bdi_percent), 2)
 
 
 def subtotal_item_sem_bdi(item):
     if item["tipo"] == TIPO_SINAPI:
-        return item["custo_unitario"] * item["quantidade"]
+        return valor_linha(item["custo_unitario"], item["quantidade"])
     if item["tipo"] == TIPO_COMPOSICAO_PROPRIA:
         return 0.0
     return 0.0
 
 
 def subtotal_item(item, bdi_percent: float = 0.0):
-    base = subtotal_item_sem_bdi(item)
+    """Total da linha; com BDI, é o valor informativo da coluna "Total c/ BDI"."""
     if item["tipo"] == TIPO_SINAPI and bdi_percent:
-        return aplicar_bdi(base, bdi_percent)
-    return base
+        return valor_linha(
+            custo_unitario_com_bdi(item["custo_unitario"], bdi_percent), item["quantidade"]
+        )
+    return subtotal_item_sem_bdi(item)
 
 
 def subtotal_grupo(grupo, bdi_percent: float = 0.0):
     return sum(subtotal_item(i, bdi_percent) for i in grupo.get("itens", []))
 
 
+def totais_item(item, catalogo, sinapi, estado, bdi_percent: float = 0.0) -> tuple[float, float]:
+    """(total sem BDI, total c/ BDI) de um item, como sai no Excel e no Word.
+
+    Composição própria discriminada vira várias linhas na planilha (uma por
+    componente); o total é a soma dessas linhas, cada uma arredondada.
+    """
+    if item["tipo"] == TIPO_SINAPI:
+        return subtotal_item_sem_bdi(item), subtotal_item(item, bdi_percent)
+    if item["tipo"] != TIPO_COMPOSICAO_PROPRIA:
+        return 0.0, 0.0
+    from core.composicoes_proprias import (
+        custo_composicao_propria_item,
+        linhas_componentes_para_exportacao,
+    )
+
+    componentes = linhas_componentes_para_exportacao(item, catalogo, sinapi, estado)
+    if componentes:
+        precos = [
+            (float(c.get("valor_unit") or 0), float(c.get("quantidade") or 0))
+            for c in componentes
+        ]
+    else:
+        custo, _ = custo_composicao_propria_item(item, catalogo, sinapi, estado)
+        precos = [(float(custo), float(item.get("quantidade") or 0))]
+    sem_bdi = sum(valor_linha(preco, qtd) for preco, qtd in precos)
+    com_bdi = sum(
+        valor_linha(custo_unitario_com_bdi(preco, bdi_percent), qtd) for preco, qtd in precos
+    )
+    return sem_bdi, com_bdi
+
+
 def total_orcamento(grupos, bdi_percent: float = 0.0):
-    return sum(subtotal_grupo(g, bdi_percent) for g in grupos)
+    """Total final: soma das linhas sem BDI e o BDI sobre essa soma.
+
+    Por isso pode diferir em centavos da soma das linhas "c/ BDI".
+    """
+    sem_bdi = sum(subtotal_grupo(g, 0.0) for g in grupos)
+    return totais_com_bdi(sem_bdi, bdi_percent)[2]
 
 
 def rotulo_item(item):

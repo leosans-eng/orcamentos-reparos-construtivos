@@ -127,7 +127,6 @@ TIPOS_CALCULO = (
     "pct_pintura_teto_hall",
     "pct_troca_tampas_inspecao",
     "pct_troca_tampas_gordura",
-    "pct_troca_calcadas",
     "qtd_aguas_telhado",
     "pe_direito",
     "por_bloco",
@@ -170,7 +169,6 @@ ROTULOS_TIPO_CALCULO = {
     "pct_pintura_teto_hall": "% Pintura do teto do hall",
     "pct_troca_tampas_inspecao": "% Troca de tampas das caixas de inspeção",
     "pct_troca_tampas_gordura": "% Troca de tampas das caixas de gordura",
-    "pct_troca_calcadas": "% Troca de calçadas e caminhos",
     "qtd_aguas_telhado": "Quantidade de águas do telhado",
     "pe_direito": "Pé-direito",
     "por_bloco": "Por bloco",
@@ -213,7 +211,6 @@ ROTULOS_CURTOS_TIPO_CALCULO = {
     "pct_pintura_teto_hall": "% pintura teto",
     "pct_troca_tampas_inspecao": "% tampas inspeção",
     "pct_troca_tampas_gordura": "% tampas gordura",
-    "pct_troca_calcadas": "% calçadas",
     "qtd_aguas_telhado": "águas",
     "pe_direito": "pé-direito",
     "por_bloco": "blocos",
@@ -256,7 +253,6 @@ MAPA_TIPO_QUANTITATIVO = {
     "pct_pintura_teto_hall": "pct_pintura_teto_hall_m2",
     "pct_troca_tampas_inspecao": "pct_troca_tampas_inspecao_un",
     "pct_troca_tampas_gordura": "pct_troca_tampas_gordura_un",
-    "pct_troca_calcadas": "pct_troca_calcadas_m2",
     "qtd_aguas_telhado": "qtd_aguas_telhado",
     "pe_direito": "pe_direito_m",
     "por_bloco": "qtd_blocos",
@@ -361,7 +357,7 @@ def normalizar_fatores(bruto) -> list[dict[str, Any]]:
     if isinstance(bruto, list) and bruto:
         fatores = []
         for item in bruto:
-            if not isinstance(item, dict):
+            if not isinstance(item, dict) or item.get("tipo_calculo") in TIPOS_REMOVIDOS:
                 continue
             fatores.append(
                 novo_fator(

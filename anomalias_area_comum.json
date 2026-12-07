@@ -3302,11 +3302,6 @@
             "operacao": "somar"
           },
           {
-            "tipo_calculo": "pct_troca_calcadas",
-            "coeficiente": 1.0,
-            "operacao": "somar"
-          },
-          {
             "tipo_calculo": "pct_troca_tampas_inspecao",
             "coeficiente": 0.07,
             "operacao": "somar"
@@ -3377,11 +3372,6 @@
           {
             "tipo_calculo": "pct_pintura_teto_hall",
             "coeficiente": 0.01,
-            "operacao": "somar"
-          },
-          {
-            "tipo_calculo": "pct_troca_calcadas",
-            "coeficiente": 1.0,
             "operacao": "somar"
           },
           {

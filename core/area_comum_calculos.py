@@ -269,7 +269,6 @@ def calcular_quantitativos(medidas: dict, esquadrias: list[dict], percentuais: d
         "pct_pintura_teto_hall_m2": pct("pintura_teto_hall") * area_laje_total,
         "pct_troca_tampas_inspecao_un": pct("troca_tampas_inspecao") * cx_insp_total,
         "pct_troca_tampas_gordura_un": pct("troca_tampas_gordura") * cx_gord_total,
-        "pct_troca_calcadas_m2": 0.0,
     }
     q["esquadrias"] = linhas_esq
     return q

@@ -184,13 +184,6 @@ PERCENTUAIS_MODELO = (
         "pct_troca_tampas_gordura_un",
         "un",
     ),
-    (
-        "troca_calcadas",
-        "Troca de calçadas e caminhos",
-        "",
-        "pct_troca_calcadas_m2",
-        "m²",
-    ),
 )
 
 MEDIDAS_PADRAO = {
@@ -357,7 +350,7 @@ TIPO_RESIDENCIAL = "residencial"
 TIPO_OUTRA = "outra"
 
 CHAVES_MEDIDA_CONDOMINIO = ("caixas_inspecao_bloco", "caixas_gordura_bloco")
-CHAVES_PCT_CONDOMINIO = ("troca_tampas_inspecao", "troca_tampas_gordura", "troca_calcadas")
+CHAVES_PCT_CONDOMINIO = ("troca_tampas_inspecao", "troca_tampas_gordura")
 CHAVES_MEDIDA_ESTRUTURA = tuple(
     chave
     for chave, _rotulo in CAMPOS_MEDIDA_EDITAVEIS
@@ -398,7 +391,6 @@ CHAVES_QTD_CONDOMINIO = (
     "caixas_gordura_total",
     "pct_troca_tampas_inspecao_un",
     "pct_troca_tampas_gordura_un",
-    "pct_troca_calcadas_m2",
 )
 
 

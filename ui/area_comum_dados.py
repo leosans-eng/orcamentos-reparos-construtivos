@@ -190,7 +190,7 @@ PARTE_EXTERNAS = {
         ("caixas_gordura_bloco", "Caixas de gordura (um bloco)", "",
          lambda q: _total(q, "caixas_gordura_total")),
     ),
-    "percentuais": ("troca_tampas_inspecao", "troca_tampas_gordura", "troca_calcadas"),
+    "percentuais": ("troca_tampas_inspecao", "troca_tampas_gordura"),
 }
 
 # Dentro de cada parte o nome curto basta (a parte já diz onde é).
@@ -209,7 +209,6 @@ ROTULOS_PCT = {
     "pintura_teto_hall": "Pintura do teto",
     "troca_tampas_inspecao": "Troca de tampas das caixas de inspeção",
     "troca_tampas_gordura": "Troca de tampas das caixas de gordura",
-    "troca_calcadas": "Troca de calçadas e caminhos",
 }
 QTD_PCT = {chave: (qtd, unidade) for chave, _r, _p, qtd, unidade in PERCENTUAIS_MODELO}
 CAMPOS_ESQUADRIA = ("dim_x", "dim_y", "h_peitoril", "qtd_por_pav")

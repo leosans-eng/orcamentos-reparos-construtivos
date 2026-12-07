@@ -93,33 +93,6 @@ def _texto_divisao(divisao):
     return "Divisão do custo: " + " · ".join(f"{g} {_percentual(f, 0)}" for g, f in partes)
 
 
-def _resumir(texto, limite=70):
-    texto = " ".join(str(texto).split())
-    return texto if len(texto) <= limite else texto[: limite - 1].rstrip() + "…"
-
-
-def _texto_variacao(variacao):
-    """Frase sobre a mudança do custo em relação ao mês anterior do servidor."""
-    if variacao is None:
-        return ""
-    de, para = rotulo_mes(variacao.mes_anterior), rotulo_mes(variacao.mes_atual)
-    pct = variacao.percentual
-    if abs(pct) < 0.005:
-        return f"De {de} para {para}, o custo não mudou."
-    verbo = "subiu" if pct > 0 else "caiu"
-    texto = f"De {de} para {para}, o custo {verbo} {_numero_br(abs(pct), 2)}%."
-    item, pontos = variacao.contribuicoes[0] if variacao.contribuicoes else (None, 0.0)
-    if item is not None and abs(pontos) >= 0.005:
-        def com_sinal(valor):
-            return ("+" if valor > 0 else "−") + _numero_br(abs(valor), 2)
-
-        texto += (
-            f" Maior impacto: {_resumir(item.descricao)}, que responde por "
-            f"{com_sinal(pontos)} dos {com_sinal(pct)} pontos."
-        )
-    return texto
-
-
 class ConsultaSinapiFrame(tk.Frame):
     def __init__(self, parent, ctx, on_voltar):
         cores = cores_tema(parent)
@@ -415,10 +388,6 @@ class ConsultaSinapiFrame(tk.Frame):
             corpo, text="", font=("Arial", 9), fg=cores.texto, bg=fundo, anchor="w", justify="left"
         )
         self.label_resumo_custo.pack(fill="x", pady=(6, 0))
-        # Só aparece quando o servidor tem mais de um mês para comparar.
-        self.label_variacao = tk.Label(
-            corpo, text="", font=("Arial", 9), fg=cores.texto_suave, bg=fundo, anchor="w", justify="left"
-        )
 
     def _aplicar_paineis(self):
         self.corpo_historico.pack_forget()
@@ -816,14 +785,6 @@ class ConsultaSinapiFrame(tk.Frame):
         self._composicoes_fechadas.clear()
         self.arvore_insumos.delete(*self.arvore_insumos.get_children())
         self.label_resumo_custo.config(text=mensagem, fg=self._cores.texto_suave)
-        self._mostrar_variacao("")
-
-    def _mostrar_variacao(self, texto):
-        self.label_variacao.config(text=texto)
-        if texto:
-            self.label_variacao.pack(fill="x")
-        else:
-            self.label_variacao.pack_forget()
 
     def _carregar_insumos(self):
         if self._item_atual is None:
@@ -908,20 +869,15 @@ class ConsultaSinapiFrame(tk.Frame):
         cliente = get_cliente_sinapi_api()
 
         def trabalho():
-            return (
-                cliente.divisao_do_custo(codigo, estado, regime=regime),
-                cliente.variacao_mes_anterior(codigo, estado, regime=regime),
-            )
+            return cliente.divisao_do_custo(codigo, estado, regime=regime)
 
-        def ao_terminar(resultado, erro):
+        def ao_terminar(divisao, erro):
             if seq != self._seq_insumos:
                 return
             if erro is not None:
                 self.label_resumo_custo.config(text="")
                 return
-            divisao, variacao = resultado
             self.label_resumo_custo.config(text=_texto_divisao(divisao), fg=self._cores.texto)
-            self._mostrar_variacao(_texto_variacao(variacao))
 
         self._em_segundo_plano(trabalho, ao_terminar)
 

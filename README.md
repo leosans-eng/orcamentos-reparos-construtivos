@@ -4,7 +4,7 @@ Aplicativo desktop para elaboração de orçamentos de reparos de vícios constr
 
 Desenvolvido em **Python** com interface **Tkinter**, voltado ao uso em perícias e laudos de vícios construtivos.
 
-**Versão atual: 1.6.1**
+**Versão atual: 1.6.2**
 
 ## Destaques da 1.6.0
 
@@ -107,7 +107,7 @@ Outros recursos:
 - Escolha do **regime**: não desonerado (padrão) ou desonerado
 - Painel do item selecionado com:
   - **Histórico de preços** em gráfico e tabela, a partir do primeiro mês com preço do item no estado
-  - **Insumos da composição**, com as composições auxiliares abertas sob demanda, a divisão do custo (material, mão de obra, equipamento etc.) e a variação em relação ao mês anterior com preço
+  - **Insumos da composição**, com as composições auxiliares abertas sob demanda e a divisão do custo (material, mão de obra, equipamento etc.)
 
 ### SINAPI pelo servidor (com reserva local)
 
@@ -142,7 +142,7 @@ Assim, qualquer computador com o ORC instalado e autenticado na mesma URL de API
 ## Instalação (usuário final)
 
 1. Baixe o instalador mais recente na [página de releases](https://github.com/leosans-eng/orcamentos-reparos-construtivos/releases) ou pelo link em `version.json`.
-2. Execute `ORC_Instalador_1.6.1.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
+2. Execute `ORC_Instalador_1.6.2.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
 3. Abra o ORC e faça **login** com seu usuário.
 
 ## Desenvolvimento
@@ -301,7 +301,7 @@ setup\orc_installer.bat
 Saídas:
 
 - `dist\ORC\ORC.exe` — executável portátil
-- `setup\output\ORC_Instalador_1.6.1.exe` — instalador Windows
+- `setup\output\ORC_Instalador_1.6.2.exe` — instalador Windows
 
 Após publicar uma nova versão, atualize `version.json` no GitHub com a versão e o link do instalador correspondente.
 
@@ -317,6 +317,11 @@ Após publicar uma nova versão, atualize `version.json` no GitHub com a versão
 Essas pastas guardam a SINAPI de reserva. A referência em uso aparece no rodapé, com a origem: `10/2026 (servidor)` ou `10/2026 (deste computador)`.
 
 ## Histórico de versões
+
+### 1.6.2
+
+- Área Comum: a lista de anomalias voltou a aparecer no programa instalado
+- Consulta SINAPI: saiu a frase de variação do custo em relação ao mês anterior, em Ver insumos
 
 ### 1.6.1
 

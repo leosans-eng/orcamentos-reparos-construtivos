@@ -260,8 +260,6 @@ def calcular_quantitativos(medidas: dict, esquadrias: list[dict], percentuais: d
         "pct_troca_rodape_hall_m": pct("troca_rodape_hall") * peri_hall_rodape_total,
         "pct_troca_estrutura_cobertura_m2": pct("troca_estrutura_cobertura")
         * area_cobertura_total,
-        "pct_instalacao_tabeira_beiral_m": pct("instalacao_tabeira_beiral")
-        * peri_ext_total,
         "pct_troca_telhas_cobertura_m2": pct("troca_telhas_cobertura") * area_cobertura_total,
         "pct_troca_rufos_pingadeira_m": pct("troca_rufos_pingadeira") * peri_plat_total,
         "pct_pintura_fachada_m2": pct("pintura_fachada") * area_fachada_total,

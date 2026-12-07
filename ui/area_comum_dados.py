@@ -132,7 +132,7 @@ PARTES_ESTRUTURA = (
             ("altura_platibanda_m", "Altura da platibanda", "m", None),
         ),
         "percentuais": ("troca_estrutura_cobertura", "troca_telhas_cobertura",
-                        "instalacao_tabeira_beiral", "troca_rufos_pingadeira"),
+                        "troca_rufos_pingadeira"),
     },
     {
         "id": "fachada",
@@ -197,7 +197,6 @@ PARTE_EXTERNAS = {
 ROTULOS_PCT = {
     "troca_estrutura_cobertura": "Troca da estrutura",
     "troca_telhas_cobertura": "Troca de telhas",
-    "instalacao_tabeira_beiral": "Instalação de tabeira / beiral",
     "troca_rufos_pingadeira": "Troca de rufos e pingadeiras",
     "troca_revestimento_fachada": "Troca de revestimento",
     "pintura_fachada": "Pintura",

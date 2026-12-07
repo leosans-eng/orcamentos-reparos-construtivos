@@ -129,13 +129,6 @@ PERCENTUAIS_MODELO = (
         "m²",
     ),
     (
-        "instalacao_tabeira_beiral",
-        "Instalação de tabeira / beiral",
-        "",
-        "pct_instalacao_tabeira_beiral_m",
-        "m",
-    ),
-    (
         "troca_telhas_cobertura",
         "Troca de telhas da cobertura",
         "",

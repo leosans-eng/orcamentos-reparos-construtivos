@@ -119,7 +119,6 @@ TIPOS_CALCULO = (
     "pct_troca_pisos_hall",
     "pct_troca_rodape_hall",
     "pct_troca_estrutura_cobertura",
-    "pct_instalacao_tabeira_beiral",
     "pct_troca_telhas_cobertura",
     "pct_troca_rufos_pingadeira",
     "pct_pintura_fachada",
@@ -161,7 +160,6 @@ ROTULOS_TIPO_CALCULO = {
     "pct_troca_pisos_hall": "% Troca de pisos do hall",
     "pct_troca_rodape_hall": "% Troca de rodapé do hall",
     "pct_troca_estrutura_cobertura": "% Troca de estrutura da cobertura",
-    "pct_instalacao_tabeira_beiral": "% Instalação de tabeira / beiral",
     "pct_troca_telhas_cobertura": "% Troca de telhas da cobertura",
     "pct_troca_rufos_pingadeira": "% Troca de rufos e pingadeiras",
     "pct_pintura_fachada": "% Pintura da fachada",
@@ -203,7 +201,6 @@ ROTULOS_CURTOS_TIPO_CALCULO = {
     "pct_troca_pisos_hall": "% pisos hall",
     "pct_troca_rodape_hall": "% rodapé",
     "pct_troca_estrutura_cobertura": "% estrutura cob.",
-    "pct_instalacao_tabeira_beiral": "% tabeira",
     "pct_troca_telhas_cobertura": "% telhas",
     "pct_troca_rufos_pingadeira": "% rufos",
     "pct_pintura_fachada": "% pintura fachada",
@@ -245,7 +242,6 @@ MAPA_TIPO_QUANTITATIVO = {
     "pct_troca_pisos_hall": "pct_troca_pisos_hall_m2",
     "pct_troca_rodape_hall": "pct_troca_rodape_hall_m",
     "pct_troca_estrutura_cobertura": "pct_troca_estrutura_cobertura_m2",
-    "pct_instalacao_tabeira_beiral": "pct_instalacao_tabeira_beiral_m",
     "pct_troca_telhas_cobertura": "pct_troca_telhas_cobertura_m2",
     "pct_troca_rufos_pingadeira": "pct_troca_rufos_pingadeira_m",
     "pct_pintura_fachada": "pct_pintura_fachada_m2",
@@ -357,7 +353,7 @@ def normalizar_fatores(bruto) -> list[dict[str, Any]]:
     if isinstance(bruto, list) and bruto:
         fatores = []
         for item in bruto:
-            if not isinstance(item, dict) or item.get("tipo_calculo") in TIPOS_REMOVIDOS:
+            if not isinstance(item, dict):
                 continue
             fatores.append(
                 novo_fator(

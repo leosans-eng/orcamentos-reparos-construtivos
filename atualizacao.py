@@ -1,4 +1,8 @@
-"""Verificação de atualização via version.json no GitHub (raw)."""
+"""Atualização obrigatória do ORC.
+
+Lê version.json no GitHub. Se houver versão nova, baixa o instalador, fecha o
+ORC e instala sem perguntas (modo silencioso do Inno Setup).
+"""
 
 from __future__ import annotations
 
@@ -8,14 +12,13 @@ import os
 import queue
 import subprocess
 import ssl
-import sys
 import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Callable, Literal, cast
+from typing import Callable, cast
 from urllib.parse import unquote, urlparse
 from tkinter import messagebox, ttk
 
@@ -120,10 +123,8 @@ def format_download_error(exc: BaseException) -> str:
 
 
 def download_folder() -> Path:
-    downloads = Path.home() / "Downloads"
-    if downloads.is_dir():
-        return downloads
-    return Path(tempfile.gettempdir())
+    """Pasta temporária do ORC: o instalador não fica espalhado em Downloads."""
+    return Path(tempfile.gettempdir()) / "ORC_atualizacao"
 
 
 def resolve_download_destination(url: str) -> Path:
@@ -213,86 +214,117 @@ def download_file(
     partial.replace(destination)
 
 
-class UpdateDialog(tk.Toplevel):
+# Parâmetros do Inno Setup: sem assistente nem perguntas, só a barra de progresso.
+# O próprio instalador abre o ORC de novo no fim (ver [Run] em orc_installer.iss).
+PARAMETROS_INSTALADOR = "/SILENT /SP- /SUPPRESSMSGBOXES /NORESTART"
+LARGURA_TEXTO = 400
+SEGUNDOS_ANTES_DE_INSTALAR = 3
+
+
+class JanelaAtualizacao(tk.Toplevel):
+    """Baixa a versão nova, fecha o ORC e instala. Não dá para pular."""
+
     def __init__(self, root: tk.Misc, info: dict, app_version: str):
         super().__init__(root)
         preparar_toplevel(self)
         self.root = root
         self.info = info
         self.app_version = app_version
-        self.download_path: Path | None = None
-        self._cancelled = False
-        self._ui_queue: queue.Queue[Callable[[], None]] = queue.Queue()
-        self._last_progress_ui = 0.0
+        self._encerrada = False
+        self._instalando = False
+        self._fila_ui: queue.Queue[Callable[[], None]] = queue.Queue()
+        self._ultimo_progresso = 0.0
+        self._after_fila: str | None = None
 
-        remote_version = info["version"]
-        self.title("Atualização disponível")
+        self.title("Atualização do ORC")
         aplicar_icone_janela(self)
         self.resizable(False, False)
         self.transient(cast(tk.Wm, root))
-        self.grab_set()
+        self.protocol("WM_DELETE_WINDOW", self._pedir_para_fechar)
 
-        frame = ttk.Frame(self, padding=16)
-        frame.pack(fill="both", expand=True)
+        quadro = ttk.Frame(self, padding=16)
+        quadro.pack(fill="both", expand=True)
 
         ttk.Label(
-            frame,
-            text=f"Nova versão: {remote_version}",
+            quadro,
+            text=f"Nova versão do ORC: {info['version']}",
             font=("", 11, "bold"),
         ).pack(anchor="w")
+        ttk.Label(quadro, text=f"Versão instalada: {app_version}").pack(
+            anchor="w", pady=(2, 10)
+        )
         ttk.Label(
-            frame,
-            text=f"Versão instalada: {app_version}",
-        ).pack(anchor="w", pady=(4, 12))
+            quadro,
+            text=(
+                "Para continuar usando o ORC, é preciso atualizar sua versão. "
+            ),
+            wraplength=LARGURA_TEXTO,
+            justify="left",
+        ).pack(anchor="w", pady=(0, 12))
 
-        self.status_var = tk.StringVar(value="Preparando download do instalador...")
-        ttk.Label(frame, textvariable=self.status_var, wraplength=420).pack(
-            anchor="w", pady=(0, 6)
+        self.status_var = tk.StringVar(value="Preparando o download…")
+        ttk.Label(
+            quadro, textvariable=self.status_var, wraplength=LARGURA_TEXTO, justify="left"
+        ).pack(anchor="w", pady=(0, 6))
+
+        self.progresso = ttk.Progressbar(quadro, mode="indeterminate", length=LARGURA_TEXTO)
+        self.progresso.pack(fill="x")
+        self.progresso.start(12)
+
+        # Os botões só aparecem se algo der errado.
+        self.quadro_botoes = ttk.Frame(quadro)
+        ttk.Button(self.quadro_botoes, text="Tentar de novo", command=self._baixar).pack(
+            side="left"
+        )
+        ttk.Button(self.quadro_botoes, text="Fechar o ORC", command=self._fechar_orc).pack(
+            side="right"
         )
 
-        self.progress = ttk.Progressbar(frame, mode="indeterminate", length=420)
-        self.progress.pack(fill="x", pady=(0, 12))
-        self.progress.start(12)
-
-        buttons = ttk.Frame(frame)
-        buttons.pack(fill="x")
-        self.install_button = ttk.Button(
-            buttons,
-            text="Instalar agora",
-            command=self.install_download,
-            state="disabled",
-        )
-        self.install_button.pack(side="left", padx=(0, 6))
-        self.retry_button = ttk.Button(
-            buttons,
-            text="Tentar novamente",
-            command=self._retry_download,
-            state="disabled",
-        )
-        self.retry_button.pack(side="left", padx=(0, 6))
-        ttk.Button(
-            buttons, text="Abrir pasta", command=self.open_download_folder
-        ).pack(side="left", padx=(0, 6))
-        ttk.Button(
-            buttons,
-            text="Depois",
-            command=lambda: self.close_dialog(recusar=True),
-        ).pack(side="right")
-
-        self.protocol(
-            "WM_DELETE_WINDOW",
-            lambda: self.close_dialog(recusar=True),
-        )
         self.update_idletasks()
         centralizar_janela(self, root)
-        # O texto do status muda de tamanho (o caminho do instalador ou a
-        # mensagem de erro podem ocupar várias linhas). Sem isto a janela fica
-        # com a altura da abertura e os botões são cortados embaixo.
+        # O texto do status muda de tamanho; a janela acompanha para nada ser cortado.
         self.status_var.trace_add("write", lambda *_: self.after_idle(self._ajustar_altura))
+        try:
+            self.grab_set()
+            self.lift()
+            self.focus_force()
+        except tk.TclError:
+            pass
 
+        self.bind("<Destroy>", self._ao_destruir, add="+")
         # Poll na thread da UI — nunca chamar after() a partir da thread de rede.
-        self.after(UI_POLL_MS, self._processar_fila_ui)
-        self.after(200, self.start_download)
+        self._after_fila = self.after(UI_POLL_MS, self._processar_fila_ui)
+        self._after_inicio: str | None = self.after(200, self._baixar)
+
+    def _ao_destruir(self, evento) -> None:
+        if evento.widget is self:
+            self._parar_agendamentos()
+
+    def _parar_agendamentos(self) -> None:
+        """Para a animação e os polls (senão o Tk tenta rodá-los depois de fechar)."""
+        self._encerrada = True
+        try:
+            self.progresso.stop()
+        except tk.TclError:
+            pass
+        for nome in ("_after_fila", "_after_inicio"):
+            after_id = getattr(self, nome, None)
+            setattr(self, nome, None)
+            if after_id is None:
+                continue
+            try:
+                self.after_cancel(after_id)
+            except (tk.TclError, ValueError):
+                pass
+
+    def fechar_sem_sair(self) -> None:
+        """Fecha só esta janela (a de baixo vai ser destruída, ex.: login → Hub)."""
+        self._parar_agendamentos()
+        try:
+            self.grab_release()
+            self.destroy()
+        except tk.TclError:
+            pass
 
     def _ajustar_altura(self) -> None:
         """Cresce (ou encolhe) a janela até caber todo o conteúdo, sem sair do lugar."""
@@ -305,27 +337,15 @@ class UpdateDialog(tk.Toplevel):
         except tk.TclError:
             pass
 
-    def close_dialog(self, *, recusar: bool = True) -> None:
-        self._cancelled = True
-        if recusar:
-            marcar_atualizacao_adiada()
-        try:
-            self.grab_release()
-        except tk.TclError:
-            pass
-        self.destroy()
+    # ------------------------------------------------------------ fila da UI
 
     def _processar_fila_ui(self) -> None:
-        if self._cancelled:
-            return
-        try:
-            if not self.winfo_exists():
-                return
-        except tk.TclError:
+        self._after_fila = None
+        if self._encerrada:
             return
         try:
             while True:
-                callback = self._ui_queue.get_nowait()
+                callback = self._fila_ui.get_nowait()
                 try:
                     callback()
                 except tk.TclError:
@@ -333,311 +353,154 @@ class UpdateDialog(tk.Toplevel):
         except queue.Empty:
             pass
         try:
-            if self.winfo_exists() and not self._cancelled:
-                self.after(UI_POLL_MS, self._processar_fila_ui)
+            if self.winfo_exists():
+                self._after_fila = self.after(UI_POLL_MS, self._processar_fila_ui)
         except tk.TclError:
             pass
 
     def _agendar_ui(self, callback: Callable[[], None]) -> None:
-        if self._cancelled:
+        if not self._encerrada:
+            self._fila_ui.put(callback)
+
+    # ------------------------------------------------------------ download
+
+    def _baixar(self) -> None:
+        self._after_inicio = None
+        self.quadro_botoes.pack_forget()
+        destino = resolve_download_destination(self.info["download"])
+        if installer_parece_completo(destino):
+            self._ao_baixar(destino)
             return
-        self._ui_queue.put(callback)
+        self.status_var.set("Baixando a atualização…")
+        self.progresso.stop()
+        self.progresso.configure(mode="indeterminate")
+        self.progresso.start(12)
+        threading.Thread(target=self._baixar_em_segundo_plano, args=(destino,), daemon=True).start()
 
-    def start_download(self) -> None:
-        destination = resolve_download_destination(self.info["download"])
-        if installer_parece_completo(destination):
-            self.download_path = destination
-            self._on_download_success()
-            return
-        # Remove .exe incompleto / .part antigo para forçar download limpo.
-        for candidato in (destination, destination.with_suffix(destination.suffix + ".part")):
-            try:
-                if candidato.is_file() and not installer_parece_completo(candidato):
-                    candidato.unlink()
-            except OSError:
-                pass
-
-        self.install_button.configure(state="disabled")
-        self.retry_button.configure(state="disabled")
-        self.status_var.set("Conectando ao servidor de download...")
-        self.progress.stop()
-        self.progress.configure(mode="indeterminate")
-        self.progress.start(12)
-        threading.Thread(target=self._download_worker, daemon=True).start()
-
-    def _retry_download(self) -> None:
-        self.download_path = None
-        self.start_download()
-
-    def _download_worker(self) -> None:
-        destination = resolve_download_destination(self.info["download"])
-        try:
-            self._agendar_ui(
-                lambda: self.status_var.set("Baixando instalador...")
-            )
-
-            def on_progress(done: int, total: int) -> None:
-                if self._cancelled:
-                    return
-                agora = time.monotonic()
-                # Evita enfileirar milhares de updates; libera a fila da UI.
-                if (
-                    agora - self._last_progress_ui < PROGRESS_UI_INTERVAL_SEC
-                    and total > 0
-                    and done < total
-                ):
-                    return
-                self._last_progress_ui = agora
-                if total > 0:
-                    percent = min(100, int(done * 100 / total))
-                    text = f"Baixando instalador... {percent}%"
-                    mode: Literal["determinate", "indeterminate"] = "determinate"
-                    value = percent
-                else:
-                    mb = done / (1024 * 1024)
-                    text = f"Baixando instalador... {mb:.1f} MB"
-                    mode = "indeterminate"
-                    value = 0
-                self._agendar_ui(
-                    lambda t=text, m=mode, v=value: self._update_progress(t, m, v)
-                )
-
-            download_file(
-                self.info["download"],
-                destination,
-                self.app_version,
-                on_progress=on_progress,
-            )
-            if self._cancelled:
+    def _baixar_em_segundo_plano(self, destino: Path) -> None:
+        def ao_progredir(feito: int, total: int) -> None:
+            agora = time.monotonic()
+            # Evita enfileirar milhares de atualizações da barra.
+            if agora - self._ultimo_progresso < PROGRESS_UI_INTERVAL_SEC and feito < total:
                 return
-            if not installer_parece_completo(destination):
-                raise OSError("O arquivo baixado está incompleto ou inválido.")
-            self.download_path = destination
-            self._agendar_ui(self._on_download_success)
+            self._ultimo_progresso = agora
+            if total > 0:
+                self._agendar_ui(lambda p=min(100, feito * 100 // total): self._mostrar_progresso(p))
+
+        try:
+            download_file(self.info["download"], destino, self.app_version, on_progress=ao_progredir)
+            if not installer_parece_completo(destino):
+                raise OSError("O arquivo baixado está incompleto.")
         except Exception as exc:
-            if not self._cancelled:
-                message = format_download_error(exc)
-                self._agendar_ui(lambda msg=message: self._on_download_error(msg))
-
-    def _update_progress(
-        self, text: str, mode: Literal["determinate", "indeterminate"], value: int
-    ) -> None:
-        if not self.winfo_exists():
+            detalhe = format_download_error(exc)
+            self._agendar_ui(lambda d=detalhe: self._ao_falhar(
+                "Não foi possível baixar a atualização. Confira a internet e tente de novo.", d
+            ))
             return
-        self.status_var.set(text)
-        self.progress.stop()
-        self.progress.configure(mode=mode, maximum=100)
-        if mode == "determinate":
-            self.progress["value"] = value
-        else:
-            self.progress.start(12)
+        self._agendar_ui(lambda: self._ao_baixar(destino))
 
-    def _on_download_success(self) -> None:
-        if not self.winfo_exists():
-            return
-        self.progress.stop()
-        self.progress.configure(mode="determinate", value=100)
-        path = self.download_path
-        self.status_var.set(f"Download concluído:\n{path}")
-        self.install_button.configure(state="normal")
-        self.retry_button.configure(state="disabled")
-        messagebox.showinfo(
-            "Atualização baixada",
-            "O instalador foi baixado.\n\n"
-            'Clique em "Ok" e depois em "Instalar agora" para atualizar.',
-            parent=self,
+    def _mostrar_progresso(self, percentual: int) -> None:
+        self.status_var.set(f"Baixando a atualização… {percentual}%")
+        if str(self.progresso.cget("mode")) != "determinate":
+            self.progresso.stop()
+            self.progresso.configure(mode="determinate", maximum=100)
+        self.progresso["value"] = percentual
+
+    def _ao_baixar(self, caminho: Path) -> None:
+        self._instalando = True
+        self.progresso.stop()
+        self.progresso.configure(mode="determinate", maximum=100, value=100)
+        self.status_var.set(
+            "Pronto. O ORC vai fechar e a atualização começa em seguida. \n\n"
+            "Se o Windows pedir permissão, clique em Sim."
         )
+        self.after(SEGUNDOS_ANTES_DE_INSTALAR * 1000, lambda: self._instalar(caminho))
 
-    def _on_download_error(self, message: str) -> None:
-        if not self.winfo_exists():
-            return
-        self.progress.stop()
-        self.status_var.set(f"Falha no download: {message}")
-        self.retry_button.configure(state="normal")
-        messagebox.showerror(
-            "Erro no download",
-            f"Não foi possível baixar a atualização.\n\n{message}\n\n"
-            'Use "Tentar novamente" ou feche e abra o programa de novo.',
-            parent=self,
-        )
+    def _ao_falhar(self, mensagem: str, detalhe: str = "") -> None:
+        self._instalando = False
+        self.progresso.stop()
+        self.progresso.configure(mode="determinate", value=0)
+        self.status_var.set(f"{mensagem}\n\nDetalhe: {detalhe}" if detalhe else mensagem)
+        self.quadro_botoes.pack(fill="x", pady=(12, 0))
 
-    def install_download(self) -> None:
-        if not self.download_path or not self.download_path.exists():
-            messagebox.showwarning(
-                "Aviso", "Arquivo do instalador não encontrado.", parent=self
+    # ------------------------------------------------------------ instalação
+
+    def _instalar(self, caminho: Path) -> None:
+        if not _agendar_instalador_apos_saida(caminho):
+            self._ao_falhar(
+                "Não foi possível abrir o instalador. Feche o ORC e abra este arquivo:",
+                str(caminho),
             )
             return
+        self._sair()
 
-        caminho = self.download_path
-        # Agenda o instalador para abrir DEPOIS que o ORC sair — sem messagebox
-        # (ele competia por foco com o Setup e gerava TclError no destroy).
-        if not self._agendar_instalador_apos_saida(caminho):
-            messagebox.showerror(
-                "Erro",
-                "Não foi possível preparar o instalador.\n\n"
-                f"O arquivo está em:\n{caminho}\n\n"
-                "Feche o ORC, abra a pasta Downloads e execute o instalador "
-                "manualmente.",
-                parent=self,
-            )
-            try:
-                os.startfile(caminho.parent)  # type: ignore[attr-defined]
-            except (AttributeError, OSError):
-                pass
+    def _pedir_para_fechar(self) -> None:
+        if self._instalando:
             return
+        if messagebox.askyesno(
+            "Atualização do ORC",
+            "Sem esta atualização não dá para usar o ORC.\n\nFechar o ORC agora?",
+            parent=self,
+        ):
+            self._fechar_orc()
 
-        self.close_dialog(recusar=False)
-        self._encerrar_processo_para_instalacao()
+    def _fechar_orc(self) -> None:
+        self._sair()
 
-    def _agendar_instalador_apos_saida(self, caminho: Path) -> bool:
-        """
-        Dispara um processo destacado que espera ~2 s e só então abre o instalador.
-
-        Assim o ORC já fechou quando o Setup aparece (update fluido, sem disputa
-        de foco nem tela 'fechar aplicativos' do Inno).
-        """
-        caminho_str = str(caminho.resolve())
+    def _sair(self) -> None:
+        """Encerra o processo na hora (libera os arquivos para o instalador)."""
+        self._encerrada = True
+        reiniciar_coordenador_atualizacao()
         try:
-            if sys.platform == "win32":
-                # NÃO usar .bat UTF-8: o cmd lê em ANSI e corrompe acentos
-                # (ex.: Usuário → UsuÃ;rio). -EncodedCommand é UTF-16LE.
-                pasta = _ps_single_quote(str(caminho.parent.resolve()))
-                arquivo = _ps_single_quote(caminho_str)
-                ps = (
-                    "Start-Sleep -Seconds 2; "
-                    f"Start-Process -FilePath {arquivo} -WorkingDirectory {pasta}"
-                )
-                encoded = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
-                subprocess.Popen(
-                    [
-                        "powershell.exe",
-                        "-NoProfile",
-                        "-ExecutionPolicy",
-                        "Bypass",
-                        "-WindowStyle",
-                        "Hidden",
-                        "-EncodedCommand",
-                        encoded,
-                    ],
-                    close_fds=True,
-                    # DETACHED_PROCESS quebra -EncodedCommand (o Setup nunca abre).
-                    # CREATE_NO_WINDOW evita console; o processo sobrevive ao os._exit.
-                    creationflags=(
-                        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-                        | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                    ),
-                )
-                return True
-
-            def _abrir_depois() -> None:
-                time.sleep(2.0)
-                try:
-                    subprocess.Popen(
-                        [caminho_str],
-                        cwd=str(caminho.parent),
-                        start_new_session=True,
-                    )
-                except OSError:
-                    pass
-
-            threading.Thread(target=_abrir_depois, daemon=False).start()
-            return True
-        except OSError:
-            return False
-
-    def _iniciar_instalador(self, caminho: Path) -> bool:
-        """
-        Abre o instalador na hora (uso em testes / diagnóstico).
-
-        O fluxo normal de 'Instalar agora' usa ``_agendar_instalador_apos_saida``.
-        """
-        caminho_str = str(caminho.resolve())
-        try:
-            creationflags = 0
-            if sys.platform == "win32":
-                creationflags = (
-                    getattr(subprocess, "DETACHED_PROCESS", 0)
-                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-                )
-            # CreateProcess não executa .bat/.cmd (sai com código 1). Usa cmd.
-            # Título "ORC Setup" (não "") — aspas vazias no start quebram o path.
-            if sys.platform == "win32" and caminho.suffix.lower() in {
-                ".bat",
-                ".cmd",
-            }:
-                processo = subprocess.Popen(
-                    ["cmd.exe", "/c", "start", "ORC Setup", caminho_str],
-                    cwd=str(caminho.parent),
-                    close_fds=True,
-                    creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-                )
-            else:
-                processo = subprocess.Popen(
-                    [caminho_str],
-                    cwd=str(caminho.parent),
-                    close_fds=True,
-                    creationflags=creationflags,
-                )
-        except OSError:
-            try:
-                os.startfile(caminho_str)  # type: ignore[attr-defined]
-                time.sleep(1.0)
-                return True
-            except OSError:
-                return False
-
-        time.sleep(0.6)
-        codigo = processo.poll()
-        if codigo is None:
-            return True
-        # UAC / helper que encerra rápido: código 0 = ok; também `cmd /c start` .bat.
-        return codigo == 0
-
-    def _encerrar_processo_para_instalacao(self) -> None:
-        """Encerra o processo na hora para liberar a instalação."""
-        try:
-            reiniciar_coordenador_atualizacao()
-        except Exception:
-            pass
-
-        try:
-            root = self.root.winfo_toplevel()
-            root.destroy()
+            self.root.winfo_toplevel().destroy()
         except tk.TclError:
             pass
-
-        # Saída imediata: evita o loop de app.py tentar destroy de novo (TclError)
-        # e libera os arquivos antes do instalador agendado abrir.
         os._exit(0)
 
-    def open_download_folder(self) -> None:
-        folder = (
-            self.download_path.parent
-            if self.download_path
-            else download_folder()
+
+def _agendar_instalador_apos_saida(caminho: Path) -> bool:
+    """
+    Abre o instalador ~2 s depois, por um processo à parte, quando o ORC já fechou.
+
+    Usa PowerShell com -EncodedCommand (UTF-16): um .bat corromperia acentos no
+    caminho (ex.: Usuário).
+    """
+    pasta = _ps_single_quote(str(caminho.parent.resolve()))
+    arquivo = _ps_single_quote(str(caminho.resolve()))
+    parametros = _ps_single_quote(PARAMETROS_INSTALADOR)
+    ps = (
+        "Start-Sleep -Seconds 2; "
+        f"Start-Process -FilePath {arquivo} -ArgumentList {parametros} "
+        f"-WorkingDirectory {pasta}"
+    )
+    codificado = base64.b64encode(ps.encode("utf-16-le")).decode("ascii")
+    try:
+        subprocess.Popen(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-WindowStyle",
+                "Hidden",
+                "-EncodedCommand",
+                codificado,
+            ],
+            close_fds=True,
+            # DETACHED_PROCESS quebra -EncodedCommand (o instalador nunca abre).
+            # CREATE_NO_WINDOW evita console; o processo sobrevive ao os._exit.
+            creationflags=(
+                getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            ),
         )
-        try:
-            os.startfile(folder)  # type: ignore[attr-defined]
-        except AttributeError:
-            subprocess.Popen(["xdg-open", str(folder)])
-
-
-def check_for_updates(
-    root: tk.Misc, app_version: str, *, url: str = VERSION_JSON_URL
-) -> None:
-    """Atalho: inicia (ou continua) a verificação amarrada a ``root``."""
-    iniciar_verificacao_atualizacao(root, app_version, url=url)
-
-
-def marcar_atualizacao_adiada() -> None:
-    """Usuário clicou em Depois / fechou o diálogo — não oferecer de novo nesta sessão."""
-    with _coordenador_lock:
-        if _coordenador is not None:
-            _coordenador.marcar_adiada()
+    except OSError:
+        return False
+    return True
 
 
 def reiniciar_coordenador_atualizacao() -> None:
-    """Cancela polls e limpa o parent ao destruir a janela (logout)."""
+    """Para de vigiar a janela atual (logout ou troca login → Hub)."""
     with _coordenador_lock:
         if _coordenador is not None:
             _coordenador.desligar_ui()
@@ -650,11 +513,10 @@ def iniciar_verificacao_atualizacao(
     url: str = VERSION_JSON_URL,
 ) -> None:
     """
-    Inicia a busca de atualização (se ainda não começou) e registra ``root``
-    como janela onde o diálogo deve aparecer.
+    Procura versão nova (uma vez por execução) e mostra a atualização em ``root``.
 
-    Pode ser chamado várias vezes (login, depois hub): a busca não se repete;
-    se o usuário adiar (Depois), o aviso não volta até reiniciar o processo.
+    É chamado no login e de novo no Hub: se a busca terminar depois que a pessoa
+    entrou, a atualização aparece no Hub do mesmo jeito.
     """
     if os.environ.get("SKIP_UPDATE_CHECK", "").strip() in ("1", "true", "yes"):
         return
@@ -662,99 +524,64 @@ def iniciar_verificacao_atualizacao(
     global _coordenador
     with _coordenador_lock:
         if _coordenador is None or _coordenador.app_version != app_version:
-            _coordenador = _UpdateCheckCoordinator(app_version, url=url)
+            _coordenador = _CoordenadorAtualizacao(app_version, url=url)
         coordenador = _coordenador
 
     coordenador.registrar_janela(root)
 
 
-def versao_nova_encontrada() -> str | None:
-    """Número da versão mais nova, se a busca já terminou e achou uma."""
-    coordenador = _coordenador
-    if coordenador is None:
-        return None
-    with coordenador._lock:
-        info = coordenador._info
-    if not info:
-        return None
-    return str(info.get("version") or "") or None
-
-
-def reabrir_aviso_atualizacao(parent: tk.Misc) -> bool:
+class _CoordenadorAtualizacao:
     """
-    Mostra de novo a janela de atualização (ex.: depois de "Depois").
-    Devolve False se nenhuma versão nova foi encontrada.
-    """
-    coordenador = _coordenador
-    if coordenador is None:
-        return False
-    return coordenador.reabrir(parent)
-
-
-class _UpdateCheckCoordinator:
-    """
-    Uma única busca em thread de rede.
-
-    A abertura do diálogo é feita só via poll na thread da UI (`after`),
-    porque Tk não permite `after`/`winfo_exists` chamados de outra thread.
+    Uma única busca em thread de rede; a janela é aberta por poll na thread da UI,
+    porque o Tk não aceita chamadas vindas de outra thread.
     """
 
     _POLL_MS = 200
-    _ATRASO_INICIAL_SEC = 1.5
 
     def __init__(self, app_version: str, *, url: str = VERSION_JSON_URL):
         self.app_version = app_version
         self.url = url
         self._lock = threading.Lock()
-        self._parent: tk.Misc | None = None
         self._info: dict | None = None
         self._busca_iniciada = False
         self._busca_concluida = False
-        self._adiada = False
-        self._ja_oferecida = False
-        self._dialogo: UpdateDialog | None = None
+        self._janela: JanelaAtualizacao | None = None
         self._poll_id: str | None = None
         self._poll_parent: tk.Misc | None = None
 
-    def marcar_adiada(self) -> None:
-        with self._lock:
-            self._adiada = True
-            self._ja_oferecida = True
-            self._dialogo = None
-        self._cancelar_poll()
-
-    def reabrir(self, parent: tk.Misc) -> bool:
-        with self._lock:
-            info = self._info
-            dialogo = self._dialogo
-        if info is None:
-            return False
-        if self._janela_viva(dialogo):
-            try:
-                dialogo.lift()
-                dialogo.focus_force()
-            except tk.TclError:
-                pass
-            return True
-        try:
-            dialogo = UpdateDialog(parent, info, self.app_version)
-        except (tk.TclError, RuntimeError):
-            return False
-        with self._lock:
-            self._dialogo = dialogo
-            self._ja_oferecida = True
-        return True
+    def registrar_janela(self, parent: tk.Misc) -> None:
+        self._iniciar_busca_se_preciso()
+        self._iniciar_poll(parent)
 
     def desligar_ui(self) -> None:
         """Solta a janela atual sem descartar o resultado da busca."""
         self._cancelar_poll()
+        janela, self._janela = self._janela, None
+        if self._viva(janela):
+            janela.fechar_sem_sair()
+
+    def _iniciar_busca_se_preciso(self) -> None:
         with self._lock:
-            self._parent = None
-            self._dialogo = None
+            if self._busca_iniciada:
+                return
+            self._busca_iniciada = True
+        threading.Thread(target=self._buscar, daemon=True).start()
+
+    def _buscar(self) -> None:
+        info = None
+        try:
+            remoto = fetch_remote_version_info(self.app_version, self.url)
+            if remoto and is_remote_newer(remoto["version"], self.app_version):
+                info = remoto
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError):
+            # Sem internet não há como atualizar: o ORC segue normalmente.
+            info = None
+        with self._lock:
+            self._info = info
+            self._busca_concluida = True
 
     def _cancelar_poll(self) -> None:
-        poll_id = self._poll_id
-        poll_parent = self._poll_parent
+        poll_id, poll_parent = self._poll_id, self._poll_parent
         self._poll_id = None
         self._poll_parent = None
         if poll_id is None or poll_parent is None:
@@ -764,7 +591,8 @@ class _UpdateCheckCoordinator:
         except (tk.TclError, ValueError):
             pass
 
-    def _janela_viva(self, widget: tk.Misc | None) -> bool:
+    @staticmethod
+    def _viva(widget: tk.Misc | None) -> bool:
         if widget is None:
             return False
         try:
@@ -772,82 +600,26 @@ class _UpdateCheckCoordinator:
         except tk.TclError:
             return False
 
-    def _dialogo_esta_visivel(self) -> bool:
-        return self._janela_viva(self._dialogo)
-
-    def registrar_janela(self, parent: tk.Misc) -> None:
-        with self._lock:
-            self._parent = parent
-            if self._adiada or self._ja_oferecida:
-                return
-
-        self._iniciar_busca_se_preciso()
-        self._iniciar_poll(parent)
-
-    def _iniciar_busca_se_preciso(self) -> None:
-        with self._lock:
-            if self._busca_iniciada:
-                return
-            self._busca_iniciada = True
-        threading.Thread(target=self._worker, daemon=True).start()
-
-    def _worker(self) -> None:
-        time.sleep(self._ATRASO_INICIAL_SEC)
-        info = None
-        try:
-            remoto = fetch_remote_version_info(self.app_version, self.url)
-            if remoto and is_remote_newer(remoto["version"], self.app_version):
-                info = remoto
-        except (
-            urllib.error.URLError,
-            TimeoutError,
-            json.JSONDecodeError,
-            OSError,
-            ValueError,
-        ):
-            info = None
-
-        with self._lock:
-            self._info = info
-            self._busca_concluida = True
-
     def _iniciar_poll(self, parent: tk.Misc) -> None:
         self._cancelar_poll()
-
-        if not self._janela_viva(parent):
+        if not self._viva(parent):
             return
-
         self._poll_parent = parent
 
         def tick() -> None:
             self._poll_id = None
             try:
-                if not self._janela_viva(parent):
+                if not self._viva(parent) or self._viva(self._janela):
                     return
-
                 with self._lock:
-                    if self._adiada or self._ja_oferecida:
-                        return
-                    alvo = self._parent
                     info = self._info
                     concluida = self._busca_concluida
-                    dialogo_visivel = self._dialogo_esta_visivel()
-
-                if alvo is not parent:
+                if info is not None and parent.winfo_viewable():
+                    self._janela = JanelaAtualizacao(parent, info, self.app_version)
                     return
-
-                if info is not None and not dialogo_visivel:
-                    try:
-                        dialogo = UpdateDialog(parent, info, self.app_version)
-                        with self._lock:
-                            self._dialogo = dialogo
-                            self._ja_oferecida = True
-                    except (tk.TclError, RuntimeError):
-                        with self._lock:
-                            self._dialogo = None
-                    return
-
-                if not concluida:
+                # Continua esperando a busca terminar ou a janela de baixo aparecer
+                # (uma janela filha de uma janela escondida ficaria invisível).
+                if not concluida or info is not None:
                     self._poll_id = parent.after(self._POLL_MS, tick)
             except (tk.TclError, RuntimeError):
                 return
@@ -859,5 +631,5 @@ class _UpdateCheckCoordinator:
             self._poll_parent = None
 
 
-_coordenador: _UpdateCheckCoordinator | None = None
+_coordenador: _CoordenadorAtualizacao | None = None
 _coordenador_lock = threading.Lock()

@@ -62,3 +62,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Filename: "{app}\{#MyAppExeName}"; \
 Description: "Abrir ORC"; \
 Flags: nowait postinstall skipifsilent
+
+; Atualização automática (o ORC roda o instalador com /SILENT): abre o ORC de
+; novo no fim, com o usuário normal, sem privilégios de administrador.
+Filename: "{app}\{#MyAppExeName}"; \
+Flags: nowait runasoriginaluser skipifnotsilent

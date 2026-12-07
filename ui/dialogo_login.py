@@ -5,7 +5,6 @@ import threading
 import time
 import tkinter as tk
 import traceback
-from tkinter import font as tkfont
 from tkinter import ttk
 
 from core.api_client import OrcApiClient, reiniciar_cliente
@@ -27,8 +26,6 @@ WRAP_ERRO = LARGURA_JANELA - 64
 SEGUNDOS_AVISO_DEMORA = 5
 # Com o servidor fora, o indicador do rodapé tenta de novo nesse intervalo.
 SEGUNDOS_NOVA_CHECAGEM = 10
-# Por quanto tempo o rodapé fica de olho na busca de atualização.
-SEGUNDOS_ESPERA_ATUALIZACAO = 60
 
 MSG_ERRO_INESPERADO = (
     "Algo deu errado ao entrar. Tente de novo; se continuar, contate o suporte."
@@ -63,8 +60,6 @@ class DialogoLogin:
         self._checando_servidor = False
         self._servidor_online: bool | None = None
         self._ultima_checagem = 0.0
-        self._inicio_tela = time.monotonic()
-        self._versao_nova_mostrada = False
 
         try:
             root.withdraw()
@@ -324,7 +319,6 @@ class DialogoLogin:
             bg=cores.fundo,
         )
         self._lbl_versao.pack(side="right")
-        self._lbl_versao.bind("<Button-1>", lambda _e: self._abrir_atualizacao())
 
     # ------------------------------------------------------------------ janela
 
@@ -469,7 +463,7 @@ class DialogoLogin:
             self._after_rodape = None
 
     def _tick_rodape(self):
-        """Poll na thread da UI: resultado do servidor e aviso de versão nova."""
+        """Poll na thread da UI: resultado da checagem do servidor."""
         self._after_rodape = None
         try:
             online = self._fila_servidor.get_nowait()
@@ -487,44 +481,7 @@ class DialogoLogin:
         ):
             self._verificar_servidor()
 
-        if (
-            not self._versao_nova_mostrada
-            and agora - self._inicio_tela < SEGUNDOS_ESPERA_ATUALIZACAO
-        ):
-            self._checar_versao_nova()
-
         self._agendar_rodape()
-
-    def _checar_versao_nova(self):
-        try:
-            from atualizacao import versao_nova_encontrada
-        except ImportError:
-            self._versao_nova_mostrada = True
-            return
-        nova = versao_nova_encontrada()
-        if not nova:
-            return
-        self._versao_nova_mostrada = True
-        fonte_link = tkfont.Font(root=self.root, family="Segoe UI", size=8, underline=True)
-        try:
-            self._lbl_versao.config(
-                text=f"Atualizar para a versão {nova}",
-                font=fonte_link,
-                fg=self._cores.titulo,
-                cursor="hand2",
-            )
-        except tk.TclError:
-            pass
-
-    def _abrir_atualizacao(self):
-        # Só funciona depois que o link aparece (há versão nova encontrada).
-        if not self._versao_nova_mostrada:
-            return
-        try:
-            from atualizacao import reabrir_aviso_atualizacao
-        except ImportError:
-            return
-        reabrir_aviso_atualizacao(self.root)
 
     # ------------------------------------------------------------------ login
 

@@ -2360,9 +2360,7 @@
           "tipo_calculo_etapa": "fixo",
           "titulo_orcamento": "etapa",
           "titulo_personalizado": "",
-          "percentuais_aba1": [
-            "troca_calcadas"
-          ],
+          "percentuais_aba1": [],
           "itens": [
             {
               "id": "a923c7af-fa22-4901-8a81-1e2b54b1944d",

@@ -1325,7 +1325,7 @@ def quantidade_item(tipo_calculo: str, coeficiente: float, quantitativos: dict) 
 
 # Fatores que valem para o condomínio inteiro (não dependem de cada estrutura).
 TIPOS_FATOR_CONDOMINIO = frozenset(
-    {"pct_troca_tampas_inspecao", "pct_troca_tampas_gordura", "pct_troca_calcadas"}
+    {"pct_troca_tampas_inspecao", "pct_troca_tampas_gordura"}
 )
 
 

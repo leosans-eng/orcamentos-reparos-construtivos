@@ -156,17 +156,28 @@ def vicios_construtivos_path_gravacao() -> Path:
     return anomalias_area_privativa_path_gravacao()
 
 
-def anomalias_area_comum_path() -> Path:
-    gravacao = app_dir() / "anomalias_area_comum.json"
-    bundle = bundle_dir() / "anomalias_area_comum.json"
-    for candidate in (gravacao, bundle):
-        if candidate.is_file():
-            return candidate
-    return gravacao
+_NOME_ANOMALIAS_AREA_COMUM = "anomalias_area_comum.json"
 
 
 def anomalias_area_comum_path_gravacao() -> Path:
-    return app_dir() / "anomalias_area_comum.json"
+    """
+    Onde o catálogo da Área Comum é gravado.
+
+    Igual à Área Privativa: no executável fica na pasta empacotada (_internal),
+    que o instalador substitui a cada atualização; em desenvolvimento, na raiz.
+    """
+    if is_frozen():
+        return bundle_dir() / _NOME_ANOMALIAS_AREA_COMUM
+    return app_dir() / _NOME_ANOMALIAS_AREA_COMUM
+
+
+def anomalias_area_comum_path() -> Path:
+    gravacao = anomalias_area_comum_path_gravacao()
+    # Na pasta do .exe só como legado (versões que gravavam lá).
+    for candidate in (gravacao, app_dir() / _NOME_ANOMALIAS_AREA_COMUM):
+        if candidate.is_file():
+            return candidate
+    return gravacao
 
 
 def municipios_uf_path() -> Path | None:

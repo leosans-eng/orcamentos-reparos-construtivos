@@ -5,6 +5,7 @@ from PyInstaller.utils.hooks import collect_data_files
 
 datas = [
     ('anomalias_area_privativa.json', '.'),
+    ('anomalias_area_comum.json', '.'),
     ('dados/municipios_uf.json', 'dados'),
     ('icone.ico', '.'),
     ('assets/icons', 'assets/icons'),

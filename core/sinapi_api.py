@@ -99,21 +99,6 @@ class Composicao:
     itens: list[ItemComposicao]
 
 
-@dataclass
-class VariacaoComposicao:
-    """Quanto o custo mudou entre dois meses e quais itens mais pesaram nisso."""
-    mes_anterior: str
-    mes_atual: str
-    custo_anterior: float
-    custo_atual: float
-    # (item, pontos percentuais do custo anterior), do maior impacto ao menor.
-    contribuicoes: list[tuple[ItemComposicao, float]]
-
-    @property
-    def percentual(self) -> float:
-        return (self.custo_atual / self.custo_anterior - 1) * 100
-
-
 # Classificação dos insumos na SINAPI -> grupo mostrado no resumo do custo.
 GRUPOS_CUSTO = ("Material", "Mão de obra", "Encargos complementares", "Equipamento", "Outros")
 
@@ -549,50 +534,6 @@ class ClienteSinapiApi:
             grupo = grupo_da_classificacao(classificacoes.get(cod, ""))
             grupos[grupo] = grupos.get(grupo, 0.0) + valor / total
         return grupos
-
-    def variacao_mes_anterior(
-        self, codigo: str, uf: str, *, regime: str = REGIME_NAO_DESONERADO
-    ) -> VariacaoComposicao | None:
-        """Compara o mês atual com o mês anterior mais recente que tenha preço.
-
-        O anterior pode ser um mês atual do servidor ou um do histórico antigo
-        (por exemplo, 09/2024 contra 10/2026). None se não houver com o que comparar.
-        """
-        atuais = self.referencias()
-        if not atuais:
-            return None
-        atual_mes = atuais[-1]
-        try:
-            antigos = self.meses_historico()
-        except SinapiApiErro:
-            antigos = []
-        candidatos = sorted({m for m in [*atuais, *antigos] if m < atual_mes}, reverse=True)
-        atual = self.composicao(codigo, uf, regime=regime, ref=atual_mes)
-        if not atual or atual.custo is None:
-            return None
-        anterior = None
-        # Alguns estados ainda não têm preço nos meses antigos: tenta os 3 mais recentes.
-        for anterior_mes in candidatos[:3]:
-            if anterior_mes in atuais:
-                anterior = self.composicao(codigo, uf, regime=regime, ref=anterior_mes)
-            else:
-                anterior = self.composicao_antiga(codigo, uf, anterior_mes, regime=regime)
-            if anterior and anterior.custo:
-                break
-        if not anterior or not anterior.custo:
-            return None
-        anterior_mes = anterior.referencia
-        antes = {(i.tipo, i.codigo): i for i in anterior.itens}
-        depois = {(i.tipo, i.codigo): i for i in atual.itens}
-        contribuicoes = []
-        for chave in antes.keys() | depois.keys():
-            item = depois.get(chave) or antes[chave]
-            diferenca = ((depois[chave].total or 0.0) if chave in depois else 0.0) - (
-                (antes[chave].total or 0.0) if chave in antes else 0.0
-            )
-            contribuicoes.append((item, diferenca / anterior.custo * 100))
-        contribuicoes.sort(key=lambda par: abs(par[1]), reverse=True)
-        return VariacaoComposicao(anterior_mes, atual_mes, anterior.custo, atual.custo, contribuicoes)
 
 
 _cliente: ClienteSinapiApi | None = None

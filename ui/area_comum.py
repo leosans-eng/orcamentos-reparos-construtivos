@@ -3443,16 +3443,25 @@ class AreaComumFrame(tk.Frame):
     def _atualizar_rotulo_percentual_pintura(self):
         if not hasattr(self, "var_percentual_pintura"):
             return
-        bruto = (self.var_percentuais["pintura_fachada"].get() or "").strip()
-        if not bruto:
+        # A etapa Pintura vale para todas as estruturas residenciais: com
+        # percentuais diferentes, mostra a faixa (antes lia só a primeira).
+        valores = []
+        for estrutura in self.aba_dados.estruturas_do_local(LOCAL_RESIDENCIAL):
+            bruto = (estrutura.vars_pct["pintura_fachada"].get() or "").strip()
+            try:
+                valores.append(numero(bruto, percentual=True) if bruto else 0.0)
+            except (TypeError, ValueError):
+                continue
+        if not valores or not any(valores):
             self.var_percentual_pintura.set("—")
             return
-        try:
-            texto = formatar_decimal_br(numero(bruto, percentual=True))
-        except (TypeError, ValueError):
-            self.var_percentual_pintura.set("—")
-            return
-        self.var_percentual_pintura.set(f"{texto}%")
+        menor, maior = min(valores), max(valores)
+        if abs(maior - menor) < 1e-9:
+            self.var_percentual_pintura.set(f"{formatar_decimal_br(maior)}%")
+        else:
+            self.var_percentual_pintura.set(
+                f"{formatar_decimal_br(menor)} a {formatar_decimal_br(maior)}%"
+            )
 
     def _perguntar_percentual_anomalia(self, nome: str, valor_inicial: str = "100"):
         texto = perguntar_texto(

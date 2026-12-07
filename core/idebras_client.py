@@ -209,6 +209,40 @@ def medidas_para_orcamento(ambientes: list[AmbienteIdebras]) -> dict[str, dict[s
     return medidas
 
 
+def aviso_ambientes_fora_do_padrao(ambientes: list[AmbienteIdebras]) -> str:
+    """Texto explicando ambientes que a tabela de cômodos não comporta ("" se nenhum).
+
+    Ambiente sem cômodo correspondente é ignorado; dois ambientes no mesmo
+    cômodo não são somados (fica o último). Nos dois casos o cadastro do
+    orçamento precisa de ajuste, então o usuário deve chamar um administrador.
+    """
+    ignorados: list[str] = []
+    por_comodo: dict[str, list[str]] = {}
+    for amb in ambientes:
+        destino = amb.comodo_orc
+        if destino:
+            por_comodo.setdefault(destino, []).append(amb.ambiente)
+        else:
+            ignorados.append(amb.ambiente)
+    linhas: list[str] = []
+    for nome in ignorados:
+        linhas.append(f"• “{nome}” não corresponde a nenhum cômodo e ficou de fora.")
+    for comodo, nomes in por_comodo.items():
+        if len(nomes) > 1:
+            lista = ", ".join(f"“{n}”" for n in nomes[:-1]) + f" e “{nomes[-1]}”"
+            linhas.append(
+                f"• {lista} caem no mesmo cômodo ({comodo}). "
+                f"As medidas não foram somadas: ficaram as de “{nomes[-1]}”."
+            )
+    if not linhas:
+        return ""
+    return (
+        "Esta planta tem ambientes que a tabela de cômodos não comporta:\n\n"
+        + "\n".join(linhas)
+        + "\n\nConfira as metragens e avise um administrador para ajustar o cadastro."
+    )
+
+
 def _nome_conjunto_sem_prefixo(nome: str) -> str:
     texto = re.sub(r"\s*\(\d+\)\s*$", "", nome or "").strip()
     if " - " in texto:

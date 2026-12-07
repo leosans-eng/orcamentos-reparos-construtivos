@@ -13,6 +13,7 @@ from core.app_state import ALTURA_TREE_MIN, NOMES_GRUPOS_REPARO
 from core.idebras_client import (
     IdebrasClient,
     IdebrasError,
+    aviso_ambientes_fora_do_padrao,
     formatar_decimal_br,
     localizar_conjunto_parecer,
     medidas_para_orcamento,
@@ -2480,6 +2481,13 @@ def _montar_painel_idebras(
 
         threading.Thread(target=trabalho, daemon=True).start()
 
+    def avisar_ambientes_fora_do_padrao(planta_atual, ambientes):
+        texto = aviso_ambientes_fora_do_padrao(ambientes)
+        if texto:
+            messagebox.showwarning(
+                f"Planta {planta_atual.nome}", texto, parent=root
+            )
+
     def visualizar_ambientes():
         def abrir(conjunto, planta_atual, ambientes):
             if not ambientes:
@@ -2490,7 +2498,13 @@ def _montar_painel_idebras(
                 conjunto_nome=conjunto.nome,
                 planta=planta_atual,
                 ambientes=ambientes,
-                on_aplicar=preencher_metragens,
+                on_aplicar=lambda medidas: (
+                    preencher_metragens(medidas),
+                    # depois que a janela de ambientes fechar
+                    root.after_idle(
+                        lambda: avisar_ambientes_fora_do_padrao(planta_atual, ambientes)
+                    ),
+                ),
             )
             var_status.set(
                 f"{len(ambientes)} ambiente(s) carregados de {planta_atual.nome}."
@@ -2509,6 +2523,7 @@ def _montar_painel_idebras(
                 f"Metragens preenchidas a partir de {planta_atual.nome} "
                 f"({mapeados} cômodo(s) mapeado(s))."
             )
+            avisar_ambientes_fora_do_padrao(planta_atual, ambientes)
 
         carregar_ambientes(aplicar, "Preenchendo metragens da planta...")
 

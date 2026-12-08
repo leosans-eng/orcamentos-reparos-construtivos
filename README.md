@@ -4,7 +4,7 @@ Aplicativo desktop para elaboração de orçamentos de reparos de vícios constr
 
 Desenvolvido em **Python** com interface **Tkinter**, voltado ao uso em perícias e laudos de vícios construtivos.
 
-**Versão atual: 1.6.3**
+**Versão atual: 1.6.4**
 
 ## Destaques da 1.6.0
 
@@ -142,7 +142,7 @@ Assim, qualquer computador com o ORC instalado e autenticado na mesma URL de API
 ## Instalação (usuário final)
 
 1. Baixe o instalador mais recente na [página de releases](https://github.com/leosans-eng/orcamentos-reparos-construtivos/releases) ou pelo link em `version.json`.
-2. Execute `ORC_Instalador_1.6.3.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
+2. Execute `ORC_Instalador_1.6.4.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
 3. Abra o ORC e faça **login** com seu usuário.
 
 ## Desenvolvimento
@@ -301,7 +301,7 @@ setup\orc_installer.bat
 Saídas:
 
 - `dist\ORC\ORC.exe` — executável portátil
-- `setup\output\ORC_Instalador_1.6.3.exe` — instalador Windows
+- `setup\output\ORC_Instalador_1.6.4.exe` — instalador Windows
 
 Após publicar uma nova versão, atualize `version.json` no GitHub com a versão e o link do instalador correspondente.
 
@@ -317,6 +317,17 @@ Após publicar uma nova versão, atualize `version.json` no GitHub com a versão
 Essas pastas guardam a SINAPI de reserva. A referência em uso aparece no rodapé, com a origem: `10/2026 (servidor)` ou `10/2026 (deste computador)`.
 
 ## Histórico de versões
+
+### 1.6.4
+
+- **Rascunhos de Área Comum no servidor**: ficam disponíveis para toda a equipe, com busca, exclusão e importação dos arquivos antigos deste computador
+- **Anomalias pelo servidor**: as listas de Área Privativa e Área Comum são as mesmas em todos os computadores, e quem altera salva para todos; sem rede, o ORC usa a última cópia baixada
+- **Nome da conta**: cada usuário pode colocar o próprio nome em Configurações
+- Administração de usuários: colunas **Nome** e **Último acesso**, e botão para editar o nome
+- Área Comum: os percentuais da aba 1 seguem as anomalias (o maior % entre elas), com marca de "automático" ou "manual"; o entulho passa a contar as tampas
+- Área Privativa: aviso quando a planta do Idebras tem ambientes que não batem com os cômodos
+- Mesma regra de arredondamento na tela, no Excel e no Word: os totais agora fecham entre eles
+- Saíram o % de tabeira da aba 1 e o campo de troca de calçadas, que não eram mais usados
 
 ### 1.6.3
 

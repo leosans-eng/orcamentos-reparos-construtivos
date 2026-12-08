@@ -251,16 +251,8 @@ class JanelaAtualizacao(tk.Toplevel):
             font=("", 11, "bold"),
         ).pack(anchor="w")
         ttk.Label(quadro, text=f"Versão instalada: {app_version}").pack(
-            anchor="w", pady=(2, 10)
+            anchor="w", pady=(2, 12)
         )
-        ttk.Label(
-            quadro,
-            text=(
-                "Para continuar usando o ORC, é preciso atualizar sua versão. "
-            ),
-            wraplength=LARGURA_TEXTO,
-            justify="left",
-        ).pack(anchor="w", pady=(0, 12))
 
         self.status_var = tk.StringVar(value="Preparando o download…")
         ttk.Label(
@@ -410,10 +402,7 @@ class JanelaAtualizacao(tk.Toplevel):
         self._instalando = True
         self.progresso.stop()
         self.progresso.configure(mode="determinate", maximum=100, value=100)
-        self.status_var.set(
-            "Pronto. O ORC vai fechar e a atualização começa em seguida. \n\n"
-            "Se o Windows pedir permissão, clique em Sim."
-        )
+        self.status_var.set("Instalando… Se o Windows pedir permissão, clique em Sim.")
         self.after(SEGUNDOS_ANTES_DE_INSTALAR * 1000, lambda: self._instalar(caminho))
 
     def _ao_falhar(self, mensagem: str, detalhe: str = "") -> None:

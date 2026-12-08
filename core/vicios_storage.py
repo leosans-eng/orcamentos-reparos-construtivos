@@ -1,4 +1,4 @@
-"""Leitura e gravação de anomalias_area_privativa.json."""
+"""Catálogo de anomalias da Área Privativa (no servidor; JSON local no modo offline)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app_paths import anomalias_area_privativa_path, anomalias_area_privativa_path_gravacao
+from core import catalogos_anomalias_storage as catalogos
 
 TIPOS_CALCULO = (
     "area_piso",
@@ -55,10 +56,18 @@ def comodos_permitidos_anomalia(dados_anomalia: dict[str, Any] | None, todos=Non
     return [comodo for comodo in origem if comodo in nomes]
 
 
-def carregar_vicios(caminho: Path | None = None) -> dict[str, Any]:
+def _ler_arquivo(caminho: Path | None = None) -> dict[str, Any]:
     origem = caminho or anomalias_area_privativa_path()
     with open(origem, "r", encoding="utf-8") as f:
-        dados = json.load(f)
+        return json.load(f)
+
+
+def carregar_vicios(caminho: Path | None = None) -> dict[str, Any]:
+    """Com `caminho`, lê aquele arquivo; sem, busca o catálogo no servidor."""
+    if caminho is not None:
+        dados = _ler_arquivo(caminho)
+    else:
+        dados = catalogos.carregar(catalogos.AREA_PRIVATIVA, _ler_arquivo)
     if isinstance(dados, list):
         dados = dados[0]
     if not isinstance(dados, dict):
@@ -68,7 +77,16 @@ def carregar_vicios(caminho: Path | None = None) -> dict[str, Any]:
     return dados
 
 
-def salvar_vicios(dados: dict[str, Any], caminho: Path | None = None) -> Path:
+def salvar_vicios(
+    dados: dict[str, Any], caminho: Path | None = None, *, versao: int | None = None
+) -> Path | None:
+    """Grava no servidor (devolve None) ou, com `caminho`/offline, no arquivo."""
+    if caminho is not None:
+        return _gravar_arquivo(dados, caminho)
+    return catalogos.salvar(catalogos.AREA_PRIVATIVA, deepcopy(dados), _gravar_arquivo, versao=versao)
+
+
+def _gravar_arquivo(dados: dict[str, Any], caminho: Path | None = None) -> Path:
     destino = caminho or anomalias_area_privativa_path_gravacao()
     destino.parent.mkdir(parents=True, exist_ok=True)
     payload = deepcopy(dados)

@@ -229,5 +229,12 @@ def orccad_desenhos_dir() -> Path:
     return pasta
 
 
+def cache_servidor_dir() -> Path:
+    """Cópias locais de dados do servidor (para abrir mesmo sem rede)."""
+    pasta = dados_usuario_dir() / "cache_servidor"
+    pasta.mkdir(parents=True, exist_ok=True)
+    return pasta
+
+
 def area_comum_autosave_path() -> Path:
     return area_comum_rascunhos_dir() / "_autosave.json"

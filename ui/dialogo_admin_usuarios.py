@@ -10,6 +10,7 @@ from tkinter import messagebox, ttk
 
 from core.api_client import get_client
 from core.api_exceptions import ApiError
+from ui.datas import rotulo_data_servidor
 from ui.icones import IndicadorAmpulheta, criar_botao_ttk_com_icone, definir_estado_botao_icone
 from ui.temas import aplicar_chrome_dialogo
 from ui.widgets import (
@@ -41,6 +42,10 @@ def _rotulo_ativo(ativo: bool) -> str:
 
 def _rotulo_perfil(usuario: dict) -> str:
     return "Admin" if _eh_admin(usuario) else "Usuário"
+
+
+def rotulo_ultimo_acesso(valor) -> str:
+    return rotulo_data_servidor(valor, vazio="Nunca")
 
 
 class DialogoNovoUsuario(tk.Toplevel):
@@ -83,30 +88,34 @@ class DialogoNovoUsuario(tk.Toplevel):
         inner.pack(fill="x")
         inner.columnconfigure(0, weight=1)
 
+        self.var_nome = tk.StringVar()
         self.var_usuario = tk.StringVar()
         self.var_senha = tk.StringVar()
         self.var_confirmar = tk.StringVar()
         self.var_admin = tk.BooleanVar(value=False)
 
-        self._entrada_usuario = self._campo(inner, "Usuário:", self.var_usuario, 0, mostrar=None)
-        entrada_senha = self._campo(inner, "Senha:", self.var_senha, 2, mostrar="•")
+        self._entrada_nome = self._campo(
+            inner, "Nome (opcional):", self.var_nome, 0, mostrar=None
+        )
+        self._entrada_usuario = self._campo(inner, "Usuário (login):", self.var_usuario, 2, mostrar=None)
+        entrada_senha = self._campo(inner, "Senha:", self.var_senha, 4, mostrar="•")
         entrada_confirmar = self._campo(
-            inner, "Confirmar senha:", self.var_confirmar, 4, mostrar="•"
+            inner, "Confirmar senha:", self.var_confirmar, 6, mostrar="•"
         )
         montar_opcoes_senha(
             inner,
-            [self._entrada_usuario, entrada_senha, entrada_confirmar],
+            [self._entrada_nome, self._entrada_usuario, entrada_senha, entrada_confirmar],
             ao_confirmar=self._confirmar,
             bg=cartao,
             cor_aviso=_cor_aviso(cores),
-        ).grid(row=6, column=0, sticky="ew", pady=(8, 0))
+        ).grid(row=8, column=0, sticky="ew", pady=(8, 0))
 
         ttk.Checkbutton(
             inner,
             text="Administrador",
             variable=self.var_admin,
             style="Cartao.TCheckbutton",
-        ).grid(row=7, column=0, sticky="w", pady=(10, 0))
+        ).grid(row=9, column=0, sticky="w", pady=(10, 0))
 
         self._lbl_erro = tk.Label(
             painel,
@@ -136,7 +145,7 @@ class DialogoNovoUsuario(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self.update_idletasks()
         centralizar_janela(self, parent)
-        focar_entrada_apos_exibir(self._entrada_usuario)
+        focar_entrada_apos_exibir(self._entrada_nome)
 
     def _campo(self, parent, rotulo, variavel, linha, *, mostrar):
         cores = self._cores
@@ -172,6 +181,7 @@ class DialogoNovoUsuario(tk.Toplevel):
                 username,
                 senha,
                 admin=self.var_admin.get(),
+                nome=self.var_nome.get().strip(),
             )
         except ApiError as exc:
             self._lbl_erro.config(text=exc.mensagem)
@@ -295,6 +305,114 @@ class DialogoRedefinirSenha(tk.Toplevel):
         self.destroy()
 
 
+class DialogoEditarNome(tk.Toplevel):
+    """Admin escolhe como uma conta aparece no ORC (nome de exibição)."""
+
+    def __init__(self, parent, user_id: str, username: str, nome_atual: str, on_ok):
+        super().__init__(parent)
+        preparar_toplevel(self)
+        aplicar_chrome_dialogo(self)
+        cores = self._cores
+        estilos = self._estilos
+        fundo = cores.fundo
+        cartao = cores.fundo_cartao
+        self.user_id = user_id
+        self.on_ok = on_ok
+        self._refs_icones: list = []
+        self.title("Editar nome")
+        aplicar_icone_janela(self)
+        self.configure(bg=fundo)
+        self.transient(parent)
+        self.grab_set()
+        self.resizable(False, False)
+
+        painel = tk.Frame(self, bg=fundo, padx=20, pady=16)
+        painel.pack(fill="x")
+
+        tk.Label(
+            painel,
+            text=f'Nome de "{username}"',
+            font=("Arial", 12, "bold"),
+            fg=cores.texto,
+            bg=fundo,
+            wraplength=340,
+            justify="left",
+        ).pack(anchor="w", pady=(0, 12))
+
+        form = tk.Frame(
+            painel,
+            bg=cartao,
+            highlightbackground=cores.borda_suave,
+            highlightthickness=1,
+        )
+        form.pack(fill="x")
+        inner = tk.Frame(form, bg=cartao, padx=14, pady=12)
+        inner.pack(fill="x")
+        inner.columnconfigure(0, weight=1)
+
+        tk.Label(
+            inner,
+            text="Nome:",
+            bg=cartao,
+            fg=cores.texto_suave,
+            font=("Arial", 9),
+        ).grid(row=0, column=0, sticky="w", pady=(0, 4))
+        self.var_nome = tk.StringVar(value=nome_atual)
+        self._entrada = ttk.Entry(inner, textvariable=self.var_nome, width=34)
+        self._entrada.grid(row=1, column=0, sticky="ew")
+        tk.Label(
+            inner,
+            text="Deixe em branco para mostrar só o usuário.",
+            bg=cartao,
+            fg=cores.texto_suave,
+            font=("Arial", 8),
+        ).grid(row=2, column=0, sticky="w", pady=(6, 0))
+
+        self._lbl_erro = tk.Label(
+            painel,
+            text="",
+            font=("Arial", 9),
+            fg=cores.perigo,
+            bg=fundo,
+            wraplength=340,
+            justify="left",
+        )
+        self._lbl_erro.pack(anchor="w", pady=(10, 8))
+
+        botoes = ttk.Frame(painel)
+        botoes.pack(fill="x")
+        criar_botao_cancelar(botoes, self.destroy).pack(side="right")
+        criar_botao_ttk_com_icone(
+            botoes,
+            texto="Salvar",
+            nome_icone="save-outline",
+            command=self._confirmar,
+            estilo=estilos.salvar,
+            cor_icone=estilos.icone_salvar,
+            refs=self._refs_icones,
+        ).pack(side="right", padx=(0, 8))
+
+        self._entrada.bind("<Return>", lambda _e: self._confirmar())
+        self.bind("<Escape>", lambda _e: self.destroy())
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        self.update_idletasks()
+        centralizar_janela(self, parent)
+        focar_entrada_apos_exibir(self._entrada)
+
+    def _confirmar(self):
+        nome = " ".join(self.var_nome.get().split())
+        if len(nome) > 120:
+            self._lbl_erro.config(text="O nome pode ter no máximo 120 caracteres.")
+            return
+        try:
+            atualizado = get_client().definir_nome_usuario(self.user_id, nome)
+        except ApiError as exc:
+            self._lbl_erro.config(text=exc.mensagem)
+            return
+        self.on_ok(atualizado)
+        self.destroy()
+
+
 class DialogoAdminUsuarios(tk.Toplevel):
     def __init__(self, parent):
         super().__init__(parent)
@@ -319,7 +437,7 @@ class DialogoAdminUsuarios(tk.Toplevel):
         self.transient(parent)
         self.grab_set()
         self.resizable(True, True)
-        self.minsize(720, 440)
+        self.minsize(860, 440)
 
         painel = tk.Frame(self, bg=fundo, padx=20, pady=16)
         painel.pack(fill="both", expand=True)
@@ -351,6 +469,16 @@ class DialogoAdminUsuarios(tk.Toplevel):
             cor_icone=estilos.icone_adicionar,
             refs=self._refs_icones,
         ).pack(side="left", padx=(0, 4))
+
+        self.btn_nome = ttk.Button(
+            linha_botoes,
+            text="Editar nome",
+            command=self._editar_nome,
+            style=estilos.compacto_editar,
+            state="disabled",
+            width=12,
+        )
+        self.btn_nome.pack(side="left", padx=(0, 4))
 
         self.btn_senha = ttk.Button(
             linha_botoes,
@@ -409,7 +537,7 @@ class DialogoAdminUsuarios(tk.Toplevel):
         container = tk.Frame(painel, bg=fundo)
         container.pack(fill="both", expand=True)
 
-        colunas = ("usuario", "perfil", "status")
+        colunas = ("usuario", "nome", "perfil", "status", "acesso")
         self.tree = ttk.Treeview(
             container,
             columns=colunas,
@@ -417,17 +545,23 @@ class DialogoAdminUsuarios(tk.Toplevel):
             height=12,
             selectmode="browse",
         )
-        self.tree.heading("usuario", text="Usuário")
+        self.tree.heading("usuario", text="Usuário", anchor="w")
+        self.tree.heading("nome", text="Nome", anchor="w")
         self.tree.heading("perfil", text="Perfil")
         self.tree.heading("status", text="Status")
-        self.tree.column("usuario", width=240, stretch=True)
-        self.tree.column("perfil", width=100, anchor="center", stretch=False)
-        self.tree.column("status", width=100, anchor="center", stretch=False)
+        self.tree.heading("acesso", text="Último acesso")
+        self.tree.column("usuario", width=170, stretch=True)
+        self.tree.column("nome", width=220, stretch=True)
+        self.tree.column("perfil", width=90, anchor="center", stretch=False)
+        self.tree.column("status", width=90, anchor="center", stretch=False)
+        self.tree.column("acesso", width=140, anchor="center", stretch=False)
         scroll = ttk.Scrollbar(container, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         self.tree.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self._ao_selecionar)
+        # Duplo clique numa linha é atalho para editar o nome.
+        self.tree.bind("<Double-1>", lambda _e: self._editar_nome())
 
         rodape = tk.Frame(painel, bg=fundo)
         rodape.pack(fill="x", pady=(12, 0))
@@ -448,7 +582,7 @@ class DialogoAdminUsuarios(tk.Toplevel):
         self.protocol("WM_DELETE_WINDOW", self.destroy)
         self.update_idletasks()
         # Abre já no tamanho que comporta "Remover admin", sem crescer ao selecionar.
-        largura = max(720, self.winfo_reqwidth())
+        largura = max(860, self.winfo_reqwidth())
         altura = max(440, self.winfo_reqheight())
         self.geometry(f"{largura}x{altura}")
         centralizar_janela(self, parent)
@@ -476,6 +610,7 @@ class DialogoAdminUsuarios(tk.Toplevel):
         # Na própria conta, o servidor recusa desativar, remover admin e
         # excluir; os botões ficam desativados para nem oferecer.
         estado_proprio = "disabled" if self._eh_voce(usuario) else estado
+        self.btn_nome.config(state=estado)
         self.btn_senha.config(state=estado)
         self.btn_ativo.config(state=estado_proprio)
         self.btn_admin.config(state=estado_proprio)
@@ -502,8 +637,10 @@ class DialogoAdminUsuarios(tk.Toplevel):
                 values=(
                     usuario.get("username", "")
                     + ("  (você)" if self._eh_voce(usuario) else ""),
+                    usuario.get("nome") or "—",
                     _rotulo_perfil(usuario),
                     _rotulo_ativo(bool(usuario.get("is_active"))),
+                    rotulo_ultimo_acesso(usuario.get("ultimo_acesso")),
                 ),
             )
         if selecionar_id and self.tree.exists(selecionar_id):
@@ -576,6 +713,25 @@ class DialogoAdminUsuarios(tk.Toplevel):
             self._recarregar(selecionar_id=str(criado.get("id")))
 
         DialogoNovoUsuario(self, ao_criar)
+
+    def _editar_nome(self):
+        usuario = self._usuario_selecionado()
+        if usuario is None:
+            return
+
+        def ao_ok(atualizado: dict):
+            # Se o admin renomeou a si mesmo, o resto do ORC deve ver o nome novo.
+            if self._eh_voce(usuario):
+                get_client()._me_cache = None
+            self._recarregar(selecionar_id=str(atualizado.get("id")))
+
+        DialogoEditarNome(
+            self,
+            str(usuario.get("id")),
+            str(usuario.get("username", "")),
+            str(usuario.get("nome") or ""),
+            ao_ok,
+        )
 
     def _redefinir_senha(self):
         usuario = self._usuario_selecionado()

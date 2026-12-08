@@ -1,4 +1,3 @@
-import json
 import os
 import queue
 import threading
@@ -15,7 +14,6 @@ from sinapi.atualizador_sinapi import (
 )
 from sinapi.extrair_sinapi import processar_arquivo
 
-from app_paths import anomalias_area_privativa_path
 
 from core.sinapi_loader import (
     carregar_sinapi_inicial,
@@ -338,11 +336,11 @@ class AppContext:
         return isinstance(self.sinapi, SinapiDaApi) and not self.sinapi.em_reserva
 
     def _carregar_dados_json(self):
-        with open(anomalias_area_privativa_path(), "r", encoding="utf-8") as f:
-            dados = json.load(f)
-        if isinstance(dados, list):
-            dados = dados[0]
-        return dados
+        # Catálogo de anomalias da Área Privativa: do servidor (com cópia
+        # local de reserva) ou, no modo offline, do JSON do programa.
+        from core.vicios_storage import carregar_vicios
+
+        return carregar_vicios()
 
     def recarregar_dados_json(self):
         self.dados_json = self._carregar_dados_json()

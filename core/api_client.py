@@ -186,6 +186,19 @@ class OrcApiClient:
             self._me_cache = dados
         return dados
 
+    def definir_meu_nome(self, nome: str) -> dict:
+        response = self._request("PATCH", "/api/auth/me/nome", json={"nome": nome})
+        dados = self._tratar_resposta(response)
+        if isinstance(dados, dict):
+            self._me_cache = dados
+        return dados
+
+    def definir_nome_usuario(self, user_id: str, nome: str) -> dict:
+        response = self._request(
+            "PATCH", f"/api/auth/users/{user_id}/nome", json={"nome": nome}
+        )
+        return self._tratar_resposta(response)
+
     def listar_usuarios(self) -> list:
         response = self._request("GET", "/api/auth/users")
         return self._tratar_resposta(response)
@@ -196,6 +209,7 @@ class OrcApiClient:
         password: str,
         *,
         admin: bool = False,
+        nome: str = "",
     ) -> dict:
         permissions = {"admin": True} if admin else {}
         response = self._request(
@@ -205,6 +219,7 @@ class OrcApiClient:
                 "username": username,
                 "password": password,
                 "permissions": permissions,
+                "nome": nome,
             },
         )
         return self._tratar_resposta(response)
@@ -333,6 +348,51 @@ class OrcApiClient:
 
     def excluir_orcamento(self, orcamento_id: str) -> None:
         response = self._request("DELETE", f"/api/orcamentos/{orcamento_id}")
+        self._tratar_resposta(response)
+
+    # Catálogos de anomalias. `area` é "area-privativa" ou "area-comum".
+    def obter_catalogo_anomalias(self, area: str) -> dict:
+        response = self._request("GET", f"/api/anomalias/{area}")
+        return self._tratar_resposta(response)
+
+    def obter_versao_catalogo_anomalias(self, area: str) -> int:
+        response = self._request("GET", f"/api/anomalias/{area}/versao", timeout=8)
+        return int(self._tratar_resposta(response)["versao"])
+
+    def salvar_catalogo_anomalias(self, area: str, dados: dict, versao: int) -> dict:
+        response = self._request(
+            "PUT", f"/api/anomalias/{area}", json={"dados": dados, "versao": versao}
+        )
+        return self._tratar_resposta(response)
+
+    # Rascunhos de Área Comum
+    def listar_rascunhos_area_comum(self, q: str | None = None) -> list:
+        params = {"q": q} if q else None
+        response = self._request("GET", "/api/rascunhos-area-comum", params=params)
+        return self._tratar_resposta(response)["rascunhos"]
+
+    def obter_rascunho_area_comum(self, rascunho_id: str) -> dict:
+        response = self._request("GET", f"/api/rascunhos-area-comum/{rascunho_id}")
+        return self._tratar_resposta(response)
+
+    def criar_rascunho_area_comum(self, nome: str, dados: dict) -> dict:
+        response = self._request(
+            "POST", "/api/rascunhos-area-comum", json={"nome": nome, "dados": dados}
+        )
+        return self._tratar_resposta(response)
+
+    def atualizar_rascunho_area_comum(
+        self, rascunho_id: str, nome: str, dados: dict, versao: int
+    ) -> dict:
+        response = self._request(
+            "PUT",
+            f"/api/rascunhos-area-comum/{rascunho_id}",
+            json={"nome": nome, "dados": dados, "versao": versao},
+        )
+        return self._tratar_resposta(response)
+
+    def excluir_rascunho_area_comum(self, rascunho_id: str) -> None:
+        response = self._request("DELETE", f"/api/rascunhos-area-comum/{rascunho_id}")
         self._tratar_resposta(response)
 
 

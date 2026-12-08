@@ -358,14 +358,60 @@ class DialogoConfiguracoes(tk.Toplevel):
         else:
             self._titulo_secao(conta_inner, "person", "Conta", cores)
 
-            usuario = get_client().username or "—"
+            cliente = get_client()
+            try:
+                me = cliente.obter_me()
+            except ApiError:
+                me = cliente._me_cache or {}
+            usuario = cliente.username or me.get("username") or "—"
+
+            # Rótulos e campos na mesma grade: "Usuário" e "Nome" alinhados.
+            grade = tk.Frame(conta_inner, bg=cartao)
+            grade.pack(fill="x", pady=(0, 10))
+            grade.columnconfigure(1, weight=1)
+            for linha, rotulo in enumerate(("Usuário:", "Nome:")):
+                tk.Label(
+                    grade,
+                    text=rotulo,
+                    font=("Arial", 9),
+                    fg=cores.texto_suave,
+                    bg=cartao,
+                ).grid(row=linha, column=0, sticky="w", padx=(0, 10), pady=(0, 6))
             tk.Label(
-                conta_inner,
-                text=f"Usuário conectado: {usuario}",
-                font=("Arial", 9),
-                fg=cores.texto_suave,
+                grade,
+                text=usuario,
+                font=("Arial", 9, "bold"),
+                fg=cores.texto,
                 bg=cartao,
-            ).pack(anchor="w", pady=(0, 8))
+            ).grid(row=0, column=1, sticky="w", pady=(0, 6))
+
+            self.var_nome = tk.StringVar(master=self, value=me.get("nome") or "")
+            self._nome_salvo = self.var_nome.get()
+            entrada_nome = ttk.Entry(grade, textvariable=self.var_nome, width=26)
+            entrada_nome.grid(row=1, column=1, sticky="ew", pady=(0, 6))
+            entrada_nome.bind("<Return>", lambda _e: self._salvar_nome())
+            self.btn_salvar_nome = ttk.Button(
+                grade,
+                text="Salvar nome",
+                command=self._salvar_nome,
+                style="Compact.TButton",
+                state="disabled",
+            )
+            self.btn_salvar_nome.grid(row=1, column=2, sticky="w", padx=(6, 0), pady=(0, 6))
+            self._lbl_nome = tk.Label(
+                grade, text="", font=("Arial", 8), fg=cores.texto_suave, bg=cartao
+            )
+            self._lbl_nome.grid(row=2, column=1, columnspan=2, sticky="w", pady=(0, 6))
+            self._lbl_nome.grid_remove()  # só aparece quando há mensagem
+
+            def ao_digitar_nome(*_args):
+                mudou = " ".join(self.var_nome.get().split()) != self._nome_salvo
+                self.btn_salvar_nome.config(state="normal" if mudou else "disabled")
+                self._avisar_nome("")
+
+            self._traces.append(
+                (self.var_nome, self.var_nome.trace_add("write", ao_digitar_nome))
+            )
 
             ttk.Button(
                 conta_inner,
@@ -630,6 +676,30 @@ class DialogoConfiguracoes(tk.Toplevel):
 
     def _trocar_senha(self):
         DialogoTrocarSenha(self)
+
+    def _salvar_nome(self):
+        nome = " ".join(self.var_nome.get().split())
+        if nome == self._nome_salvo:
+            return
+        if len(nome) > 120:
+            self._avisar_nome("O nome pode ter no máximo 120 caracteres.")
+            return
+        try:
+            atualizado = get_client().definir_meu_nome(nome)
+        except ApiError as exc:
+            messagebox.showwarning("Nome", exc.mensagem, parent=self)
+            return
+        self._nome_salvo = atualizado.get("nome") or ""
+        self.var_nome.set(self._nome_salvo)
+        self.btn_salvar_nome.config(state="disabled")
+        self._avisar_nome("Nome salvo." if self._nome_salvo else "Nome removido.")
+
+    def _avisar_nome(self, texto: str):
+        self._lbl_nome.config(text=texto)
+        if texto:
+            self._lbl_nome.grid()
+        else:
+            self._lbl_nome.grid_remove()
 
     def _fechar_lista_tema(self):
         combo = self._combo_tema

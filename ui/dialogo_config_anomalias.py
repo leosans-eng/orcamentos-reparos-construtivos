@@ -1,4 +1,4 @@
-"""Janela para cadastrar e editar anomalias de anomalias_area_privativa.json."""
+"""Janela para cadastrar e editar as anomalias da Área Privativa."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ import tkinter as tk
 from copy import deepcopy
 from tkinter import messagebox, ttk
 
+from core import catalogos_anomalias_storage as catalogos
 from core.app_state import NOMES_GRUPOS_REPARO
+from core.catalogos_anomalias_storage import CatalogoAnomaliasError
 from core.vicios_storage import (
     COMODOS_AREA_PRIVATIVA,
     ROTULOS_TIPO_CALCULO,
@@ -191,8 +193,11 @@ class DialogoConfigAnomalias(tk.Toplevel):
         self._refs_icones: list = []
         self._nome_atual: str | None = None
         self._carregando = False
-        self._dados = deepcopy(ctx.dados_json)
+        # Relê do servidor ao abrir: outro admin pode ter mudado o catálogo
+        # desde que o ORC iniciou. A versão lida é a que o salvar confere.
+        self._dados = deepcopy(ctx.recarregar_dados_json())
         self._dados.setdefault("anomalias", {})
+        self._versao_servidor = catalogos.versao_carregada(catalogos.AREA_PRIVATIVA)
 
         self.title("Configurar anomalias")
         aplicar_icone_janela(self)
@@ -582,15 +587,13 @@ class DialogoConfigAnomalias(tk.Toplevel):
             )
             return
         try:
-            caminho = salvar_vicios(self._dados)
+            caminho = salvar_vicios(self._dados, versao=self._versao_servidor)
             self.ctx.recarregar_dados_json()
-        except OSError as exc:
+        except (OSError, CatalogoAnomaliasError) as exc:
             messagebox.showerror("Salvar anomalias", str(exc), parent=self)
             return
+        self._versao_servidor = catalogos.versao_carregada(catalogos.AREA_PRIVATIVA)
         if self.on_salvo:
             self.on_salvo()
-        messagebox.showinfo(
-            "Anomalias",
-            f"Alterações salvas em:\n{caminho}",
-            parent=self,
-        )
+        onde = f"em:\n{caminho}" if caminho else "no servidor. Já valem para toda a equipe."
+        messagebox.showinfo("Anomalias", f"Alterações salvas {onde}", parent=self)

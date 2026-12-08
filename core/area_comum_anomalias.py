@@ -1,4 +1,4 @@
-"""Catálogo de anomalias da Área Comum (JSON local, editável por admin)."""
+"""Catálogo de anomalias da Área Comum (no servidor, editável por admin)."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from app_paths import (
     anomalias_area_comum_path,
     anomalias_area_comum_path_gravacao,
 )
+from core import catalogos_anomalias_storage as catalogos
 from core.area_comum import PERCENTUAIS_MODELO, TIPOS_COBERTURA, TIPOS_ESTRUTURA, novo_id
 from core.area_comum_calculos import numero
 from core.etapas_predefinidas import TIPO_ITEM_PROPRIA, TIPO_ITEM_SINAPI
@@ -765,27 +766,48 @@ def semear_etapas_orcamento_fixas(catalogo: dict[str, Any]) -> bool:
     return alterou
 
 
-def carregar_catalogo(caminho: Path | None = None) -> dict[str, Any]:
+def _ler_arquivo(caminho: Path | None = None) -> dict[str, Any]:
     origem = caminho or anomalias_area_comum_path()
     if not Path(origem).is_file():
-        dados = catalogo_vazio()
+        return catalogo_vazio()
+    try:
+        with open(origem, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return catalogo_vazio()
+
+
+def carregar_catalogo(caminho: Path | None = None) -> dict[str, Any]:
+    """Com `caminho`, lê aquele arquivo; sem, busca o catálogo no servidor."""
+    if caminho is not None:
+        bruto = _ler_arquivo(caminho)
     else:
-        try:
-            with open(origem, "r", encoding="utf-8") as f:
-                bruto = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            dados = catalogo_vazio()
-        else:
-            dados = normalizar_catalogo(bruto)
+        bruto = catalogos.carregar(catalogos.AREA_COMUM, _ler_arquivo)
+    dados = normalizar_catalogo(bruto)
     semear_etapas_orcamento_fixas(dados)
     return dados
 
 
-def salvar_catalogo(dados: dict[str, Any], caminho: Path | None = None) -> Path:
-    destino = caminho or anomalias_area_comum_path_gravacao()
-    destino.parent.mkdir(parents=True, exist_ok=True)
+def _payload_catalogo(dados: dict[str, Any]) -> dict[str, Any]:
     payload = normalizar_catalogo(dados)
     payload["versao"] = VERSAO_CATALOGO
+    return payload
+
+
+def salvar_catalogo(
+    dados: dict[str, Any], caminho: Path | None = None, *, versao: int | None = None
+) -> Path | None:
+    """Grava no servidor (devolve None) ou, com `caminho`/offline, no arquivo."""
+    if caminho is not None:
+        return _gravar_arquivo(_payload_catalogo(dados), caminho)
+    return catalogos.salvar(
+        catalogos.AREA_COMUM, _payload_catalogo(dados), _gravar_arquivo, versao=versao
+    )
+
+
+def _gravar_arquivo(payload: dict[str, Any], caminho: Path | None = None) -> Path:
+    destino = caminho or anomalias_area_comum_path_gravacao()
+    destino.parent.mkdir(parents=True, exist_ok=True)
     with open(destino, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
         f.write("\n")

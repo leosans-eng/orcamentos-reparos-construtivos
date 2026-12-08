@@ -383,6 +383,7 @@ def codigos_usados_no_orc() -> set[str]:
         app_paths.anomalias_area_comum_path(),
     ]
     arquivos += sorted(app_paths.area_comum_rascunhos_dir().glob("*.json"))
+    arquivos += sorted(app_paths.cache_servidor_dir().glob("*.json"))
     codigos: set[str] = set()
     for arquivo in arquivos:
         try:

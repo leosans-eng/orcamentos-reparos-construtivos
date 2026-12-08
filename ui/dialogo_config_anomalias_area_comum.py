@@ -7,7 +7,9 @@ import tkinter as tk
 import unicodedata
 from tkinter import messagebox, ttk
 
+from core import catalogos_anomalias_storage as catalogos
 from core.area_comum import PERCENTUAIS_MODELO
+from core.catalogos_anomalias_storage import CatalogoAnomaliasError
 from core.area_comum_anomalias import (
     CRITERIO_COBERTURA,
     CRITERIO_ESTRUTURA,
@@ -747,6 +749,8 @@ class DialogoConfigAnomaliasAreaComum(tk.Toplevel):
         self._reparo_atual_id: str | None = None
         self._carregando = False
         self._dados = carregar_catalogo()
+        # Versão do servidor aberta aqui; o salvar confere se ainda é a atual.
+        self._versao_servidor = catalogos.versao_carregada(catalogos.AREA_COMUM)
         self._etapas_ui: dict[str, dict] = {}
 
         self._cores = cores
@@ -1948,11 +1952,17 @@ class DialogoConfigAnomaliasAreaComum(tk.Toplevel):
                 chave,
             )
         try:
-            salvar_catalogo(self._dados)
-        except OSError as exc:
+            caminho = salvar_catalogo(self._dados, versao=self._versao_servidor)
+        except (OSError, CatalogoAnomaliasError) as exc:
             messagebox.showerror("Salvar", f"Não foi possível gravar:\n{exc}", parent=self)
             return
+        self._versao_servidor = catalogos.versao_carregada(catalogos.AREA_COMUM)
         if self.on_salvo:
             self.on_salvo()
         self._snapshot = self._serializar_estado()
-        messagebox.showinfo("Configurar", "Catálogo salvo.", parent=self)
+        texto = (
+            "Catálogo salvo."
+            if caminho
+            else "Catálogo salvo no servidor. Já vale para toda a equipe."
+        )
+        messagebox.showinfo("Configurar", texto, parent=self)

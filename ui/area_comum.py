@@ -44,12 +44,20 @@ from core.area_comum_orcamento import (
 )
 from core.area_comum_storage import (
     RascunhoAreaComumError,
+    RascunhoConflitoError,
+    RascunhoNaoEncontradoError,
+    abrir_servidor,
     carregar_autosave,
     carregar_rascunho,
+    id_da_origem,
     limpar_autosave,
+    meta_servidor,
+    modo_local,
+    nome_da_origem,
     pasta_rascunhos,
     salvar_autosave,
     salvar_rascunho,
+    salvar_servidor,
 )
 from core.composicoes_proprias import (
     custo_composicao_propria_item,
@@ -88,6 +96,7 @@ from ui.area_comum_dados import AbaDadosIniciais
 from ui.calculadora import abrir_calculadora
 from ui.dialogo_admin_usuarios import usuario_atual_eh_admin
 from ui.dialogo_previa_composicao import DialogoPreviaComposicao
+from ui.dialogo_rascunhos_area_comum import DialogoRascunhosServidor
 from ui.dialogo_config_anomalias_area_comum import DialogoConfigAnomaliasAreaComum
 from ui.grade_orcamento import GradeOrcamento
 from ui.icones import (
@@ -440,7 +449,7 @@ class AreaComumFrame(tk.Frame):
             "Rascunho não salvo",
             mensagem
             or (
-                "Este arquivo JSON tem alterações que ainda não foram gravadas.\n"
+                "Este rascunho tem alterações que ainda não foram gravadas.\n"
                 "Deseja salvar antes de continuar?"
             ),
             parent=self.winfo_toplevel(),
@@ -508,7 +517,9 @@ class AreaComumFrame(tk.Frame):
             refs=self._refs_icones,
         )
         btn_abrir.pack(side="left", padx=(4, 0))
-        vincular_tooltip(btn_abrir, "Abrir rascunho JSON")
+        vincular_tooltip(
+            btn_abrir, "Abrir rascunho JSON" if modo_local() else "Abrir rascunho"
+        )
 
         verde_salvar = "#81c784" if self._cores.escuro else "#2e7d32"
         btn_salvar = criar_botao_ttk_so_icone(
@@ -519,7 +530,10 @@ class AreaComumFrame(tk.Frame):
             refs=self._refs_icones,
         )
         btn_salvar.pack(side="left", padx=(4, 0))
-        vincular_tooltip(btn_salvar, "Salvar rascunho JSON (Ctrl+S)")
+        vincular_tooltip(
+            btn_salvar,
+            "Salvar rascunho JSON (Ctrl+S)" if modo_local() else "Salvar rascunho (Ctrl+S)",
+        )
 
         btn_salvar_como = criar_botao_ttk_so_icone(
             bloco,
@@ -529,7 +543,12 @@ class AreaComumFrame(tk.Frame):
             refs=self._refs_icones,
         )
         btn_salvar_como.pack(side="left", padx=(4, 0))
-        vincular_tooltip(btn_salvar_como, "Salvar como — outro arquivo JSON")
+        vincular_tooltip(
+            btn_salvar_como,
+            "Salvar como — outro arquivo JSON"
+            if modo_local()
+            else "Salvar como — cópia com outro nome",
+        )
 
         self._montar_rotulo_condominio(barra)
 
@@ -1742,7 +1761,7 @@ class AreaComumFrame(tk.Frame):
         if self._caminho_arquivo is None:
             texto = "Rascunho novo"
         else:
-            texto = Path(self._caminho_arquivo).name
+            texto = nome_da_origem(self._caminho_arquivo)
         if self._sujo:
             texto = f"{texto} • não salvo"
         self.var_arquivo.set(texto)
@@ -2245,16 +2264,11 @@ class AreaComumFrame(tk.Frame):
         self._tirar_foco_campo()
 
     def _novo(self):
-        if self._sujo and not self._confirmar_saida(
-            "Há alterações não salvas.\n"
-            "Deseja salvar o rascunho JSON antes de começar outro?"
-        ):
-            return
         if self._carregando:
             return
         if self._sujo and not self._confirmar_saida(
             "Há alterações não salvas.\n"
-            "Deseja salvar o rascunho JSON antes de começar outro?"
+            "Deseja salvar o rascunho antes de começar outro?"
         ):
             return
         erros = []
@@ -2282,8 +2296,17 @@ class AreaComumFrame(tk.Frame):
             return
         if self._sujo and not self._confirmar_saida(
             "Há alterações não salvas.\n"
-            "Deseja salvar o rascunho JSON antes de abrir outro?"
+            "Deseja salvar o rascunho antes de abrir outro?"
         ):
+            return
+        if not modo_local():
+            DialogoRascunhosServidor(
+                self.winfo_toplevel(),
+                ao_abrir=self._abrir_do_servidor,
+                ao_importar=lambda caminho: self._abrir_arquivo(caminho, importar=True),
+                ao_excluir=self._ao_excluir_rascunho_servidor,
+                id_aberto=id_da_origem(self._caminho_arquivo),
+            )
             return
         caminho = filedialog.askopenfilename(
             title="Abrir rascunho de Área Comum",
@@ -2291,21 +2314,44 @@ class AreaComumFrame(tk.Frame):
             filetypes=[("Rascunho JSON", "*.json"), ("Todos os arquivos", "*.*")],
             parent=self.winfo_toplevel(),
         )
-        if not caminho:
-            return
+        if caminho:
+            self._abrir_arquivo(caminho)
 
-        nome_arquivo = Path(caminho).name
+    def _abrir_arquivo(self, caminho, *, importar=False):
+        """Abre um JSON deste computador. Importado = vira rascunho novo, a salvar no servidor."""
+        self._carregar_na_tela(
+            lambda: (carregar_rascunho(caminho), None if importar else caminho),
+            Path(caminho).name,
+            importado=importar,
+        )
+
+    def _abrir_do_servidor(self, rascunho_id):
+        self._carregar_na_tela(lambda: abrir_servidor(rascunho_id), None)
+
+    def _ao_excluir_rascunho_servidor(self, rascunho_id):
+        # O rascunho aberto foi excluído: o trabalho fica na tela, sem destino.
+        if id_da_origem(self._caminho_arquivo) == str(rascunho_id):
+            self._caminho_arquivo = None
+            self._sujo = True
+            self._atualizar_rotulo_arquivo()
+            self._agendar_autosave()
+
+    def _carregar_na_tela(self, obter, nome_exibicao, *, importado=False):
+        """`obter()` devolve (rascunho, origem); nome_exibicao None = nome da origem."""
+        nome = [nome_exibicao]
         erro_leitura = []
         erros = []
 
         def carregar():
             try:
-                dados = carregar_rascunho(caminho)
+                dados, origem = obter()
             except RascunhoAreaComumError as exc:
                 erro_leitura.append(str(exc))
                 return
+            if nome[0] is None:
+                nome[0] = nome_da_origem(origem)
             erro = self._aplicar_rascunho_seguro(
-                dados, caminho=caminho, normalizar=False, verificar_mudancas=True
+                dados, caminho=origem, normalizar=False, verificar_mudancas=True
             )
             if erro is not None:
                 erros.append(erro)
@@ -2316,6 +2362,11 @@ class AreaComumFrame(tk.Frame):
             self._historico_redo.clear()
             self._iniciar_historico()
             self._marcar_sujo_se_carga_alterou()
+            if importado:
+                # Ainda não está no servidor: fica "não salvo" até o Ctrl+S.
+                self._sujo = True
+                self._atualizar_rotulo_arquivo()
+                self._agendar_autosave()
 
         def ao_terminar():
             # Depois de liberar a tela, para a mensagem não abrir com ela ocupada.
@@ -2324,16 +2375,20 @@ class AreaComumFrame(tk.Frame):
                     "Abrir rascunho", erro_leitura[0], parent=self.winfo_toplevel()
                 )
             elif erros:
-                self._mostrar_erro_carregamento(
-                    "Abrir rascunho", erros[0], arquivo=nome_arquivo
-                )
+                self._mostrar_erro_carregamento("Abrir rascunho", erros[0], arquivo=nome[0])
             else:
-                self._mostrar_feedback(f"Rascunho aberto: {nome_arquivo}", "green")
+                if importado:
+                    texto = f"Arquivo importado: {nome[0]}. Salve para enviá-lo ao servidor."
+                else:
+                    texto = f"Rascunho aberto: {nome[0]}"
+                self._mostrar_feedback(texto, "green")
                 self._mostrar_avisos_carga("Abrir rascunho")
 
         self._executar_com_carregamento("Abrindo rascunho…", carregar, ao_terminar)
 
     def _salvar(self, *, salvar_como=False) -> bool:
+        if not modo_local():
+            return self._salvar_no_servidor(salvar_como=salvar_como)
         caminho = None if salvar_como else self._caminho_arquivo
         if not caminho:
             caminho = filedialog.asksaveasfilename(
@@ -2368,6 +2423,57 @@ class AreaComumFrame(tk.Frame):
         self._mostrar_feedback(f"Rascunho salvo: {Path(caminho).name}", "green")
         return True
 
+    def _salvar_no_servidor(self, *, salvar_como=False) -> bool:
+        janela = self.winfo_toplevel()
+        meta = meta_servidor(self._caminho_arquivo)
+        if meta is None or salvar_como:
+            sugestao = _nome_arquivo_sugerido(
+                self.var_nome.get(),
+                self.var_municipio.get(),
+                estado_do_combo(self.var_uf.get()),
+            ).removesuffix(".json")
+            if meta is not None:
+                sugestao = f"{meta['nome']} (cópia)"
+            nome = perguntar_texto(
+                janela,
+                "Salvar como" if salvar_como else "Salvar rascunho",
+                "Nome do rascunho no servidor:",
+                sugestao,
+                "Salvar",
+            )
+            nome = " ".join(str(nome or "").split())
+            if not nome:
+                return False
+            origem_destino = None  # cria um rascunho novo
+        else:
+            nome = meta["nome"]
+            origem_destino = self._caminho_arquivo
+
+        try:
+            nova_origem = salvar_servidor(
+                self._coletar_rascunho(), nome=nome, origem=origem_destino
+            )
+        except (RascunhoConflitoError, RascunhoNaoEncontradoError) as exc:
+            # Não sobrescreve o trabalho de outra pessoa: oferece uma cópia.
+            if messagebox.askyesno(
+                "Salvar rascunho",
+                f"{exc}\n\nDeseja salvar o seu trabalho como um rascunho novo?",
+                parent=janela,
+            ):
+                return self._salvar_no_servidor(salvar_como=True)
+            return False
+        except RascunhoAreaComumError as exc:
+            messagebox.showerror("Salvar rascunho", str(exc), parent=janela)
+            return False
+        self._caminho_arquivo = nova_origem
+        self._sujo = False
+        self._atualizar_rotulo_arquivo()
+        # O servidor agora tem tudo; o autosave antigo só causaria uma oferta
+        # de restauração desnecessária na próxima abertura.
+        limpar_autosave()
+        self._mostrar_feedback(f"Rascunho salvo no servidor: {nome}", "green")
+        return True
+
     def _oferecer_autosave(self):
         if self._pular_oferta_autosave:
             return
@@ -2377,11 +2483,16 @@ class AreaComumFrame(tk.Frame):
         dados, origem = resultado
         if not rascunho_tem_conteudo(dados):
             return
-        # Só reconecta ao arquivo de origem se ele ainda existir.
-        if origem and not Path(origem).is_file():
+        if id_da_origem(origem) is not None:
+            # Rascunho do servidor: só reconecta se a versão de base é conhecida.
+            if meta_servidor(origem) is None:
+                origem = None
+        elif origem and (not modo_local() or not Path(origem).is_file()):
+            # Arquivo local: só no modo offline e se ele ainda existir. Com
+            # servidor, o trabalho volta como rascunho novo (salvo no servidor).
             origem = None
         nome = dados.get("condominio", {}).get("nome") or "sem nome"
-        detalhe_origem = f"\nArquivo: {Path(origem).name}" if origem else ""
+        detalhe_origem = f"\nRascunho: {nome_da_origem(origem)}" if origem else ""
         if not messagebox.askyesno(
             "Rascunho automático",
             "Há um rascunho automático da Área Comum "

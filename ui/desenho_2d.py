@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import tkinter as tk
+import unicodedata
 from dataclasses import replace
 from tkinter import ttk
 
@@ -38,7 +39,16 @@ from core.desenho_geometria import (
     retangulo_eixos,
     segmento_mais_proximo,
 )
-from core.desenho_comodos import Comodo, detectar_comodos, medidas_uteis, ponto_dentro
+from core.desenho_comodos import (
+    Comodo,
+    detectar_comodos,
+    medidas_uteis,
+    nome_automatico,
+    opcoes_nome_comodo,
+    ordenar_comodos,
+    ponto_dentro,
+    completar_nome_comodo,
+)
 from core.desenho_edicao import (
     HistoricoDesenho,
     ajustar_comprimento,
@@ -311,18 +321,21 @@ class PainelDesenho2D(tk.Frame):
                             "poligono_util": util[2],
                         }
                 finais.append(replace(comodo, nome=nome, **extra))
-            self._cache_comodos = (chave, finais)
+            self._cache_comodos = (chave, ordenar_comodos(finais))
         return self._cache_comodos[1]
 
+    def nomes_dos_outros_comodos(self, indice: int) -> list[str]:
+        return [c.nome for i, c in enumerate(self.comodos()) if i != indice]
+
     def renomear_comodo(self, indice: int, nome: str):
-        """Dá nome ao cômodo; vazio volta ao nome automático ("Cômodo N")."""
+        """Dá nome ao cômodo; vazio (ou "Cômodo N") volta ao nome automático."""
         comodos = self.comodos()
         if not 0 <= indice < len(comodos):
             return
         comodo = comodos[indice]
         nome = " ".join((nome or "").split())[:40]
         novos = [(p, n) for p, n in self._nomes_comodos if not ponto_dentro(p, comodo)]
-        if nome and nome != f"Cômodo {indice + 1}":
+        if nome and not nome_automatico(nome):
             novos.append((comodo.rotulo, nome))
         if novos == self._nomes_comodos:
             return
@@ -524,19 +537,8 @@ class PainelDesenho2D(tk.Frame):
             if self._eh_parede(chave) and not self._com_paredes:
                 continue
             self._camadas[chave] = {"pontos": list(pts), "fechado": fechado}
-        self.camada_ativa = "externa"
-        self._limpar_estado_offset(restaurar_hall=False)
-        self._cancelar_comandos()
-        self._ultimo_snap = None
-        self._selecao.clear()
-        self._historico.limpar()
-        self.revisao = 0
-        self._ferramenta = "selecao"
-        self._atualizar_chips_camada()
-        self._redesenhar_estatico()
-        self._atualizar_volante()
-        self._avisar_resultado()
-        self._prox_parede = len(self._chaves_paredes()) + 1
+        # Nomes e espessura ANTES de qualquer redesenho ou aviso: senão a tabela
+        # de cômodos era montada com os do desenho anterior.
         self._nomes_comodos = []
         self.espessura_paredes = 0.0
         if self._com_paredes and isinstance(dados, dict):
@@ -551,6 +553,19 @@ class PainelDesenho2D(tk.Frame):
                 self.espessura_paredes = max(0.0, float(dados.get("espessura_paredes_m") or 0))
             except (TypeError, ValueError):
                 self.espessura_paredes = 0.0
+        self.camada_ativa = "externa"
+        self._limpar_estado_offset(restaurar_hall=False)
+        self._cancelar_comandos()
+        self._ultimo_snap = None
+        self._selecao.clear()
+        self._historico.limpar()
+        self.revisao = 0
+        self._ferramenta = "selecao"
+        self._atualizar_chips_camada()
+        self._redesenhar_estatico()
+        self._atualizar_volante()
+        self._avisar_resultado()
+        self._prox_parede = len(self._chaves_paredes()) + 1
         if self.tem_desenho():
             self.enquadrar_quando_visivel()
             self._set_status("Planta carregada.")
@@ -1579,21 +1594,16 @@ class PainelDesenho2D(tk.Frame):
         self._fechar_editor_cota()
         comodo = comodos[indice]
         sx, sy = self._mundo_para_tela(comodo.rotulo.x, comodo.rotulo.y)
-        var = tk.StringVar(value=comodo.nome)
-        entrada = tk.Entry(
-            self.canvas,
-            textvariable=var,
-            width=16,
-            justify="center",
-            font=("Segoe UI", 9, "bold"),
-            relief="solid",
-            bd=1,
+        var = tk.StringVar()
+        entrada = criar_campo_nome_comodo(
+            self.canvas, var, self.nomes_dos_outros_comodos(indice), comodo.nome,
+            justify="center", font=("Segoe UI", 9, "bold"),
         )
         item = self.canvas.create_window(sx, sy - 7, window=entrada)
         self._editor_cota = (entrada, item, "comodo", indice)
 
         def aplicar(_e=None):
-            texto = var.get()
+            texto = nome_do_campo(entrada)
             cancelar()
             self.renomear_comodo(indice, texto)
             return "break"
@@ -1603,11 +1613,18 @@ class PainelDesenho2D(tk.Frame):
             self._set_status("")
             return "break"
 
+        def ao_sair(_e=None):
+            # Abrir a lista de sugestões também tira o foco do campo: aí não fecha.
+            entrada.after_idle(lambda: None if foco_no_campo_nome(entrada) else cancelar())
+
         entrada.bind("<Return>", aplicar)
         entrada.bind("<KP_Enter>", aplicar)
+        entrada.bind("<<ComboboxSelected>>", aplicar)
         entrada.bind("<Escape>", cancelar)
-        entrada.bind("<FocusOut>", cancelar)
+        entrada.bind("<FocusOut>", ao_sair)
         entrada.focus_set()
+        entrada.select_range(0, "end")
+        abrir_lista_nomes(entrada)
         entrada.select_range(0, "end")
         self._set_status("Digite o nome do cômodo e Enter. Vazio volta ao nome automático.")
 
@@ -2938,6 +2955,58 @@ def valor_para_campo(resultado: ResultadoDesenho | None, tipo_campo: str) -> str
     if valor <= 0:
         return ""
     return formatar_quantidade_edicao(valor, 2)
+
+
+def criar_campo_nome_comodo(parent, var, nomes_dos_outros, nome_atual, **opcoes):
+    """Campo do nome do cômodo com a lista de nomes padrão que ainda faltam.
+
+    Cômodo sem nome: campo vazio. Ao digitar, a lista mostra só os nomes que
+    combinam, e Enter completa ("ban" → "Banheiro"). abrir_lista_nomes() mostra
+    a lista logo que o campo aparece.
+    """
+    todas = opcoes_nome_comodo(nomes_dos_outros, nome_atual)
+    var.set("" if nome_automatico(nome_atual) else nome_atual)
+    campo = ttk.Combobox(parent, textvariable=var, values=todas, width=18, **opcoes)
+    campo.opcoes_nome = todas
+
+    def filtrar(evento):
+        if evento.keysym in ("Return", "KP_Enter", "Escape", "Down", "Up", "Tab"):
+            return
+        digitado = _sem_acento(var.get())
+        campo.configure(values=[n for n in todas if digitado in _sem_acento(n)] or todas)
+
+    campo.bind("<KeyRelease>", filtrar, add="+")
+    return campo
+
+
+def nome_do_campo(campo) -> str:
+    """Texto do campo, completado com o nome padrão que começa igual."""
+    return completar_nome_comodo(campo.get(), getattr(campo, "opcoes_nome", ()))
+
+
+def abrir_lista_nomes(campo) -> None:
+    """Mostra a lista de nomes logo que o campo aparece (um clique escolhe)."""
+    def abrir():
+        try:
+            if campo.winfo_exists() and campo.cget("values"):
+                campo.tk.call("ttk::combobox::Post", campo)
+        except tk.TclError:
+            pass
+
+    campo.after(60, abrir)
+
+
+def foco_no_campo_nome(campo) -> bool:
+    """True se o foco está no campo ou na lista aberta dele."""
+    try:
+        return str(campo.tk.call("focus")).startswith(str(campo))
+    except tk.TclError:
+        return False
+
+
+def _sem_acento(texto: str) -> str:
+    texto = unicodedata.normalize("NFKD", str(texto))
+    return "".join(c for c in texto if not unicodedata.combining(c)).casefold()
 
 
 class PreviaDesenho2D(tk.Frame):

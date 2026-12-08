@@ -13,6 +13,8 @@ Ideia geral (o mesmo que faríamos no papel):
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from math import atan2
 from typing import Sequence
@@ -28,6 +30,69 @@ from core.desenho_geometria import (
 TOLERANCIA_M = 0.10  # folga corrigida entre a ponta de uma parede e outra linha
 AREA_MINIMA_M2 = 0.05  # voltas menores que isso são sobras de desenho
 _CASAS = 6  # pontos a menos de 1 µm são o mesmo ponto
+
+# Nomes padrão, na ordem em que aparecem na tabela. São os mesmos ambientes que o
+# catálogo de anomalias da Área Privativa reconhece. Os 7 primeiros formam o
+# apartamento típico; os outros aparecem só de vez em quando.
+NOMES_COMODOS_PADRAO = (
+    "Sala",
+    "Circulação",
+    "Dormitório 1",
+    "Dormitório 2",
+    "Banheiro",
+    "Cozinha",
+    "Área de Serviço",
+    "Varanda",
+    "Área Externa",
+)
+_NOME_AUTOMATICO = re.compile(r"Cômodo \d+")
+
+
+def _chave_nome(nome: str) -> str:
+    """Compara nomes sem diferenciar acento, maiúscula ou espaço extra."""
+    texto = unicodedata.normalize("NFKD", " ".join(str(nome or "").split()))
+    return "".join(c for c in texto if not unicodedata.combining(c)).casefold()
+
+
+_POSICAO_PADRAO = {_chave_nome(n): i for i, n in enumerate(NOMES_COMODOS_PADRAO)}
+
+
+def nome_automatico(nome: str) -> bool:
+    """True para "Cômodo 3" e afins (cômodo ainda sem nome)."""
+    return bool(_NOME_AUTOMATICO.fullmatch(" ".join(str(nome or "").split())))
+
+
+def ordenar_comodos(comodos: Sequence[Comodo]) -> list[Comodo]:
+    """Nomes padrão na ordem padrão; os outros depois, na ordem em que vieram."""
+    fim = len(NOMES_COMODOS_PADRAO)
+    return sorted(comodos, key=lambda c: _POSICAO_PADRAO.get(_chave_nome(c.nome), fim))
+
+
+def opcoes_nome_comodo(nomes_usados: Sequence[str], nome_atual: str = "") -> list[str]:
+    """Nomes padrão que ainda faltam na planta (o nome atual do cômodo continua)."""
+    atual = _chave_nome(nome_atual)
+    usados = {_chave_nome(n) for n in nomes_usados} - {atual}
+    return [n for n in NOMES_COMODOS_PADRAO if _chave_nome(n) not in usados]
+
+
+def completar_nome_comodo(texto: str, opcoes: Sequence[str]) -> str:
+    """Completa o que foi digitado com o primeiro nome da lista que começa igual.
+
+    "ban" → "Banheiro"; "sala" → "Sala" (grafia padrão). Sem correspondência,
+    fica o texto digitado.
+    """
+    texto = " ".join(str(texto or "").split())
+    chave = _chave_nome(texto)
+    if not chave:
+        return texto
+    for nome in opcoes:
+        if _chave_nome(nome) == chave:
+            return nome
+    for nome in opcoes:
+        if _chave_nome(nome).startswith(chave):
+            return nome
+    padrao = NOMES_COMODOS_PADRAO[_POSICAO_PADRAO[chave]] if chave in _POSICAO_PADRAO else ""
+    return padrao or texto
 
 
 @dataclass(frozen=True)

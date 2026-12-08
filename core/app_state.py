@@ -23,7 +23,7 @@ from core.sinapi_loader import (
 from core.sinapi_base import SinapiBase
 from core.sinapi_remota import SinapiDaApi, codigos_usados_no_orc
 
-APP_VERSION = "1.6.4"
+APP_VERSION = "1.6.5"
 
 LARGURA_JANELA_PADRAO = 1080
 ALTURA_JANELA_PADRAO = 720

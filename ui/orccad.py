@@ -15,7 +15,13 @@ from core.orccad_storage import (
 )
 from orc_motor.desenho.geometria import ResultadoDesenho
 from orc_motor.desenho.medidas import medidas_dos_resultados
-from ui.desenho_2d import CAMPOS_DESENHO_AREA_COMUM, PainelDesenho2D
+from ui.desenho_2d import (
+    CAMPOS_DESENHO_AREA_COMUM,
+    PainelDesenho2D,
+    criar_campo_nome_comodo,
+    foco_no_campo_nome,
+    nome_do_campo,
+)
 from ui.icones import criar_botao_ttk_com_icone
 from ui.temas import aplicar_chrome_dialogo, aplicar_tema, cores_tema, estilos_botao
 from ui.widgets import (
@@ -433,8 +439,10 @@ class JanelaORCCAD:
     def _editar_nome_comodo(self, indice: int, rotulo: ttk.Label):
         """Troca o nome na tabela por um campo de texto (Enter confirma)."""
         info = rotulo.grid_info()
-        var = tk.StringVar(value=rotulo.cget("text"))
-        entrada = ttk.Entry(self._tabela, textvariable=var, width=16)
+        var = tk.StringVar()
+        entrada = criar_campo_nome_comodo(
+            self._tabela, var, self.painel.nomes_dos_outros_comodos(indice), rotulo.cget("text")
+        )
         entrada.grid(
             row=info["row"], column=0, sticky="we", padx=(0, 12), pady=1
         )
@@ -447,7 +455,7 @@ class JanelaORCCAD:
             if terminou:
                 return "break"
             terminou = True
-            texto = var.get()
+            texto = nome_do_campo(entrada)
             entrada.destroy()
             self.painel.renomear_comodo(indice, texto)
             return "break"
@@ -458,10 +466,14 @@ class JanelaORCCAD:
             entrada.destroy()
             return "break"
 
+        def ao_sair(_e=None):
+            entrada.after_idle(lambda: None if foco_no_campo_nome(entrada) else aplicar())
+
         entrada.bind("<Return>", aplicar)
         entrada.bind("<KP_Enter>", aplicar)
+        entrada.bind("<<NomeEscolhido>>", aplicar)
         entrada.bind("<Escape>", cancelar)
-        entrada.bind("<FocusOut>", aplicar)
+        entrada.bind("<FocusOut>", ao_sair)
         self._linhas_comodos.append(entrada)
 
     def _celula_copiavel(self, parent, texto, valor, descricao, *, bold=True):

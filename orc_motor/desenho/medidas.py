@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from orc_motor.desenho import comodos as _comodos
-from orc_motor.desenho.comodos import Comodo, medidas_uteis, ponto_dentro
+from orc_motor.desenho.comodos import Comodo, medidas_uteis, ordenar_comodos, ponto_dentro
 from orc_motor.desenho.geometria import Ponto, ResultadoDesenho, resultado_desenho
 from orc_motor.desenho.modelo import Camada, Desenho
 from orc_motor.numeros import arredondar, para_decimal
@@ -127,7 +127,7 @@ def detectar_comodos(desenho: Desenho) -> list[Comodo]:
                     "poligono_util": util[2],
                 }
         finais.append(replace(comodo, nome=nome, **extra))
-    return finais
+    return ordenar_comodos(finais)
 
 
 def volume_estrutura(

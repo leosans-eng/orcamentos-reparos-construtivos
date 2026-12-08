@@ -1,0 +1,75 @@
+{
+  "tipo": "orccad",
+  "versao": 1,
+  "desenho": {
+    "externa": {
+      "pontos": [
+        {
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "x": 12.0,
+          "y": 0.0
+        },
+        {
+          "x": 12.0,
+          "y": 6.0
+        },
+        {
+          "x": 0.0,
+          "y": 6.0
+        }
+      ],
+      "fechado": true
+    },
+    "hall": {
+      "pontos": [],
+      "fechado": false
+    },
+    "paredes": [
+      {
+        "pontos": [
+          {
+            "x": 7.0,
+            "y": 0.0
+          },
+          {
+            "x": 7.0,
+            "y": 6.0
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 2.0,
+            "y": 2.0
+          },
+          {
+            "x": 3.0,
+            "y": 2.0
+          },
+          {
+            "x": 3.0,
+            "y": 3.0
+          },
+          {
+            "x": 2.0,
+            "y": 3.0
+          }
+        ],
+        "fechado": true
+      }
+    ],
+    "nomes_comodos": [
+      {
+        "x": 9.0,
+        "y": 3.0,
+        "nome": "Quarto"
+      }
+    ],
+    "espessura_paredes_m": 0.2
+  }
+}

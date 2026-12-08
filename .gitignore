@@ -31,7 +31,10 @@ api/orc_dev.db
 api/.env
 api/backups/
 api/
-tests/
+# Testes locais (só a pasta da raiz); os do orc_motor vão para o git.
+/tests/
+.pytest_cache/
+*.egg-info/
 .env
 dados/idebras.dat
 dados/sinapi_api.dat

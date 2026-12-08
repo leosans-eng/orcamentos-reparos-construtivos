@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import math
 import tkinter as tk
-from dataclasses import replace
 from tkinter import ttk
 
-from core.desenho_geometria import (
+from orc_motor.desenho.geometria import (
     ConfigSnap,
     Ponto,
     ResultadoDesenho,
@@ -38,8 +37,16 @@ from core.desenho_geometria import (
     retangulo_eixos,
     segmento_mais_proximo,
 )
-from core.desenho_comodos import Comodo, detectar_comodos, medidas_uteis, ponto_dentro
-from core.desenho_edicao import (
+from orc_motor.desenho import (
+    CAMPOS_MEDIDAS,
+    Camada,
+    Comodo,
+    Desenho,
+    NomeComodo,
+    detectar_comodos,
+)
+from orc_motor.desenho.comodos import ponto_dentro
+from orc_motor.desenho.edicao import (
     HistoricoDesenho,
     ajustar_comprimento,
     apagar_segmentos,
@@ -56,21 +63,24 @@ from ui.temas import cores_tema, estilos_botao
 from ui.widgets import (
     _configurar_checkbutton_plano,
     formatar_decimal_br,
-    formatar_quantidade_edicao,
     parse_decimal_br,
     vincular_tooltip,
 )
 
 # (chave, rótulo, tipo_medida, camada)
-CAMPOS_DESENHO_AREA_COMUM = (
-    ("area_construida_m2", "Área construída / cobertura", "area", "externa"),
-    ("perimetro_beiral_m", "Perímetro de beiral (calha)", "perimetro", "externa"),
-    ("perimetro_paredes_externas_bloco_m", "Perímetro de paredes externas (bloco)", "perimetro", "externa"),
-    ("perimetro_platibanda_bloco_m", "Perímetro de platibanda (bloco)", "perimetro", "externa"),
-    ("perimetro_hall_parede_pav_m", "Perímetro de parede do hall (pavimento)", "perimetro", "hall"),
-    ("perimetro_hall_rodape_pav_m", "Perímetro de rodapé do hall (pavimento)", "perimetro", "hall"),
-    ("area_laje_hall_pav_m2", "Área da laje do hall (pavimento)", "area", "hall"),
-    ("area_piso_hall_pav_m2", "Área de piso do hall (pavimento)", "area", "hall"),
+_ROTULOS_MEDIDAS = {
+    "area_construida_m2": "Área construída / cobertura",
+    "perimetro_beiral_m": "Perímetro de beiral (calha)",
+    "perimetro_paredes_externas_bloco_m": "Perímetro de paredes externas (bloco)",
+    "perimetro_platibanda_bloco_m": "Perímetro de platibanda (bloco)",
+    "perimetro_hall_parede_pav_m": "Perímetro de parede do hall (pavimento)",
+    "perimetro_hall_rodape_pav_m": "Perímetro de rodapé do hall (pavimento)",
+    "area_laje_hall_pav_m2": "Área da laje do hall (pavimento)",
+    "area_piso_hall_pav_m2": "Área de piso do hall (pavimento)",
+}
+# O que cada campo mede vem do orc_motor; aqui só o texto da tela.
+CAMPOS_DESENHO_AREA_COMUM = tuple(
+    (chave, _ROTULOS_MEDIDAS[chave], tipo, camada) for chave, tipo, camada in CAMPOS_MEDIDAS
 )
 
 CHAVES_MEDIDA_ORCCAD = frozenset(
@@ -291,27 +301,13 @@ class PainelDesenho2D(tk.Frame):
             self.espessura_paredes,
         )
         if self._cache_comodos[0] != chave:
-            linhas = [(externa["pontos"], bool(externa["fechado"]))] + paredes
-            segs_externa = _pares(externa["pontos"], fechado=bool(externa["fechado"]))
-            finais = []
-            for comodo in detectar_comodos(linhas):
-                nome = comodo.nome
-                for ponto, nome_salvo in self._nomes_comodos:
-                    if ponto_dentro(ponto, comodo):
-                        nome = nome_salvo
-                extra = {}
-                if self.espessura_paredes > 0:
-                    util = medidas_uteis(comodo, segs_externa, self.espessura_paredes)
-                    if util is None:
-                        extra = {"area_util_m2": 0.0, "perimetro_util_m": 0.0}
-                    else:
-                        extra = {
-                            "area_util_m2": util[0],
-                            "perimetro_util_m": util[1],
-                            "poligono_util": util[2],
-                        }
-                finais.append(replace(comodo, nome=nome, **extra))
-            self._cache_comodos = (chave, finais)
+            desenho = Desenho(
+                externa=Camada(tuple(externa["pontos"]), bool(externa["fechado"])),
+                paredes=tuple(Camada(tuple(pts), f) for pts, f in paredes),
+                nomes_comodos=tuple(NomeComodo(p, n) for p, n in self._nomes_comodos),
+                espessura_paredes_m=self.espessura_paredes,
+            )
+            self._cache_comodos = (chave, detectar_comodos(desenho))
         return self._cache_comodos[1]
 
     def renomear_comodo(self, indice: int, nome: str):
@@ -2927,17 +2923,6 @@ def _fmt_eixo(valor: float) -> str:
 
 def hypot_tela(x1, y1, x2, y2) -> float:
     return math.hypot(x2 - x1, y2 - y1)
-
-
-def valor_para_campo(resultado: ResultadoDesenho | None, tipo_campo: str) -> str:
-    if resultado is None:
-        return ""
-    valor = resultado.valor_para(tipo_campo)
-    if tipo_campo == "area" and not resultado.fechado:
-        return ""
-    if valor <= 0:
-        return ""
-    return formatar_quantidade_edicao(valor, 2)
 
 
 class PreviaDesenho2D(tk.Frame):

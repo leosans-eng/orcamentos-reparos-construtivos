@@ -184,6 +184,23 @@ Variáveis de ambiente úteis em desenvolvimento:
 | `ORC_SINAPI_API_URL` | Troca o endereço do servidor da SINAPI |
 | `SKIP_UPDATE_CHECK=1` | Pula a verificação de nova versão do app |
 
+### 5. Pacote `orc_motor` (contas sem tela)
+
+As contas que não dependem da tela ficam em `orc_motor/`, usado pelo ORC e pelo AV SI. Dentro dele: nada de `tkinter`, disco ou rede; só a biblioteca padrão do Python 3.11; dinheiro em `Decimal`.
+
+```powershell
+uv pip install pytest            # uma vez
+.venv\Scripts\python.exe -m pytest   # roda os testes de orc_motor/tests
+```
+
+Os desenhos de referência ficam em `orc_motor/tests/desenhos/`, com o resultado esperado em `esperados.json`. Se um resultado mudar de propósito, regrave com `python -m orc_motor.tests.gerar_esperados` e revise a diferença.
+
+Outro projeto instala o pacote pelo git, numa versão marcada:
+
+```
+pip install "orc-motor @ git+https://github.com/leosans-eng/orcamentos-reparos-construtivos@<tag>"
+```
+
 ## Dados: o que é compartilhado e o que fica no PC
 
 | Tipo de dado | Onde fica | Compartilhado? |
@@ -233,10 +250,7 @@ orcamentos-reparos-construtivos/
 │   ├── area_comum_calculos.py      # Quantitativos da Área Comum
 │   ├── area_comum_orcamento.py     # Orçamento da Área Comum (anomalias e etapas padrão)
 │   ├── area_comum_storage.py       # Rascunhos e salvamento automático
-│   ├── desenho_geometria.py        # Geometria e snap do ORCCAD
-│   ├── desenho_edicao.py           # Seleção, mover, apagar e cotas do ORCCAD
-│   ├── desenho_comodos.py          # Encontra os cômodos fechados de uma planta
-│   ├── orccad_storage.py           # Arquivos .orccad
+│   ├── orccad_storage.py           # Abre e grava arquivos .orccad no disco
 │   ├── orcamento_customizado.py    # Modelo de dados do orçamento customizado
 │   ├── orcamento_storage.py        # Persistência dos orçamentos (API)
 │   ├── composicoes_proprias.py     # Modelo de composições e componentes
@@ -247,6 +261,17 @@ orcamentos-reparos-construtivos/
 │   ├── importacao_i9.py            # Importação de planilhas do sistema i9
 │   ├── planilha_sintetica.py
 │   └── formatador_sinapi/          # Formatação dos modelos de exportação (1–4)
+├── orc_motor/                      # As contas do ORC sem tela (também usadas pelo AV SI)
+│   ├── numeros.py                  # Decimal e o único arredondamento (2 casas, metade para cima)
+│   ├── desenho/
+│   │   ├── geometria.py            # Geometria e snap do ORCCAD
+│   │   ├── edicao.py               # Seleção, mover, apagar e cotas do ORCCAD
+│   │   ├── comodos.py              # Encontra os cômodos fechados de uma planta
+│   │   ├── modelo.py               # Desenho, Camada e nomes dos cômodos
+│   │   ├── medidas.py              # Cômodos, as 8 medidas da estrutura e o volume (3D)
+│   │   └── arquivo.py              # Formato .orccad, com checagem da versão
+│   └── tests/                      # Testes do pacote (pytest) e desenhos de referência
+├── pyproject.toml                  # Torna o orc_motor instalável (o app usa requirements.txt)
 ├── docs/
 │   └── SISTEMA-ATUALIZACAO.md      # Documentação técnica do atualizador
 ├── ui/

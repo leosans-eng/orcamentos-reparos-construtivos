@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
-from core.desenho_geometria import Ponto, unidade_direcao
+from orc_motor.desenho.geometria import Ponto, unidade_direcao
 
 Camadas = dict[str, dict]
 Selecao = set[tuple[str, int]]

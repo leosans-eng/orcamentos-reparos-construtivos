@@ -6,7 +6,6 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from core.desenho_geometria import ResultadoDesenho
 from core.orccad_storage import (
     EXTENSAO,
     DesenhoORCCADError,
@@ -14,17 +13,16 @@ from core.orccad_storage import (
     pasta_desenhos,
     salvar_desenho,
 )
-from ui.desenho_2d import (
-    CAMPOS_DESENHO_AREA_COMUM,
-    PainelDesenho2D,
-    valor_para_campo,
-)
+from orc_motor.desenho.geometria import ResultadoDesenho
+from orc_motor.desenho.medidas import medidas_dos_resultados
+from ui.desenho_2d import CAMPOS_DESENHO_AREA_COMUM, PainelDesenho2D
 from ui.icones import criar_botao_ttk_com_icone
 from ui.temas import aplicar_chrome_dialogo, aplicar_tema, cores_tema, estilos_botao
 from ui.widgets import (
     aplicar_icone_janela,
     centralizar_janela,
     formatar_decimal_br,
+    formatar_quantidade_edicao,
     parse_decimal_br,
     preparar_toplevel,
     vincular_tooltip,
@@ -34,17 +32,16 @@ from ui.widgets import (
 def valores_campos_desenho(
     resultados: dict[str, ResultadoDesenho | None] | ResultadoDesenho | None,
 ) -> dict[str, str]:
-    """Preenche campos conforme a camada (externa / hall)."""
+    """Texto dos campos da Área Comum; as medidas vêm do orc_motor."""
     if resultados is None:
         return {}
     if isinstance(resultados, ResultadoDesenho):
         resultados = {"externa": resultados, "hall": None}
-    saida = {}
-    for chave, _rotulo, tipo, camada in CAMPOS_DESENHO_AREA_COMUM:
-        texto = valor_para_campo(resultados.get(camada), tipo)
-        if texto:
-            saida[chave] = texto
-    return saida
+    medidas = medidas_dos_resultados(resultados.get("externa"), resultados.get("hall"))
+    return {
+        chave: formatar_quantidade_edicao(valor, 2)
+        for chave, valor in medidas.preenchidas().items()
+    }
 
 
 class JanelaORCCAD:
@@ -698,8 +695,9 @@ class JanelaORCCAD:
         self._atualizar_arquivo()
         self._atualizar_comodos()
 
-        for chave, (var, tipo, camada) in self._vars_campos.items():
-            texto = valor_para_campo(self._resultados.get(camada), tipo)
+        textos = valores_campos_desenho(self._resultados)
+        for chave, (var, tipo, _camada) in self._vars_campos.items():
+            texto = textos.get(chave)
             if not texto:
                 var.set("—")
                 continue

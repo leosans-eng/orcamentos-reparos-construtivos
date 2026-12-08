@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from math import atan2
 from typing import Sequence
 
-from core.desenho_geometria import (
+from orc_motor.desenho.geometria import (
     Ponto,
     distancia,
     normal_esquerda,

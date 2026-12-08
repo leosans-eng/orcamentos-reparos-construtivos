@@ -1614,19 +1614,16 @@ class PainelDesenho2D(tk.Frame):
             return "break"
 
         def ao_sair(_e=None):
-            # Abrir a lista de sugestões também tira o foco do campo: aí não fecha.
             entrada.after_idle(lambda: None if foco_no_campo_nome(entrada) else cancelar())
 
         entrada.bind("<Return>", aplicar)
         entrada.bind("<KP_Enter>", aplicar)
-        entrada.bind("<<ComboboxSelected>>", aplicar)
+        entrada.bind("<<NomeEscolhido>>", aplicar)
         entrada.bind("<Escape>", cancelar)
         entrada.bind("<FocusOut>", ao_sair)
         entrada.focus_set()
         entrada.select_range(0, "end")
-        abrir_lista_nomes(entrada)
-        entrada.select_range(0, "end")
-        self._set_status("Digite o nome do cômodo e Enter. Vazio volta ao nome automático.")
+        self._set_status("Escolha na lista ou digite o nome e Enter. Vazio volta ao nome automático.")
 
     def _abrir_editor_cota(self, nome: str, indice: int):
         self._fechar_editor_cota()
@@ -2958,46 +2955,123 @@ def valor_para_campo(resultado: ResultadoDesenho | None, tipo_campo: str) -> str
 
 
 def criar_campo_nome_comodo(parent, var, nomes_dos_outros, nome_atual, **opcoes):
-    """Campo do nome do cômodo com a lista de nomes padrão que ainda faltam.
+    """Campo do nome do cômodo com a lista de nomes padrão logo abaixo.
 
-    Cômodo sem nome: campo vazio. Ao digitar, a lista mostra só os nomes que
-    combinam, e Enter completa ("ban" → "Banheiro"). abrir_lista_nomes() mostra
-    a lista logo que o campo aparece.
+    A lista nunca pega o foco: o que se digita vai sempre para o campo.
+    Digitar filtra a lista e marca o primeiro nome que combina ("ban" →
+    Banheiro); Enter usa o nome marcado ou, se nenhum combinar, o texto digitado.
+    Setas sobem e descem na lista; um clique escolhe e gera <<NomeEscolhido>>.
     """
     todas = opcoes_nome_comodo(nomes_dos_outros, nome_atual)
     var.set("" if nome_automatico(nome_atual) else nome_atual)
-    campo = ttk.Combobox(parent, textvariable=var, values=todas, width=18, **opcoes)
+    campo = ttk.Entry(parent, textvariable=var, width=18, **opcoes)
+    cores = cores_tema(parent)
+    janela = campo.winfo_toplevel()
+    lista = tk.Listbox(
+        janela,
+        activestyle="none",
+        takefocus=0,
+        exportselection=False,
+        relief="solid",
+        borderwidth=1,
+        highlightthickness=0,
+        font=("Segoe UI", 9),
+        bg=cores.fundo_cartao,
+        fg=cores.texto,
+        selectbackground=cores.titulo,
+        selectforeground="#ffffff",
+    )
     campo.opcoes_nome = todas
+    campo.lista_nomes = lista
+    visiveis: list[str] = []
 
-    def filtrar(evento):
-        if evento.keysym in ("Return", "KP_Enter", "Escape", "Down", "Up", "Tab"):
+    def marcar(i):
+        lista.selection_clear(0, "end")
+        if i is not None and 0 <= i < len(visiveis):
+            lista.selection_set(i)
+            lista.see(i)
+
+    def marcado():
+        sel = lista.curselection()
+        return visiveis[sel[0]] if sel else None
+
+    def posicionar():
+        if not visiveis or not campo.winfo_ismapped():
+            lista.place_forget()
             return
-        digitado = _sem_acento(var.get())
-        campo.configure(values=[n for n in todas if digitado in _sem_acento(n)] or todas)
+        lista.configure(height=len(visiveis))
+        janela.update_idletasks()
+        altura = lista.winfo_reqheight()
+        y_campo = campo.winfo_rooty() - janela.winfo_rooty()
+        cabe_embaixo = y_campo + campo.winfo_height() + altura <= janela.winfo_height()
+        if cabe_embaixo:
+            lista.place(in_=campo, x=0, rely=1, y=-1, relwidth=1, anchor="nw")
+        else:
+            lista.place(in_=campo, x=0, rely=0, y=1, relwidth=1, anchor="sw")
+        lista.lift()
 
-    campo.bind("<KeyRelease>", filtrar, add="+")
+    def filtrar(_e=None):
+        digitado = _sem_acento(var.get().strip())
+        if digitado:
+            comeca = [n for n in todas if _sem_acento(n).startswith(digitado)]
+            contem = [n for n in todas if n not in comeca and digitado in _sem_acento(n)]
+            novos = comeca + contem
+        else:
+            novos = list(todas)
+        visiveis[:] = novos
+        lista.delete(0, "end")
+        for nome in novos:
+            lista.insert("end", " " + nome)  # folga da borda
+        marcar(0 if digitado and novos else None)
+        posicionar()
+
+    def mover(passo):
+        if not visiveis:
+            return "break"
+        sel = lista.curselection()
+        i = 0 if not sel else min(max(sel[0] + passo, 0), len(visiveis) - 1)
+        marcar(i)
+        return "break"
+
+    def ao_digitar(evento):
+        if evento.keysym in ("Return", "KP_Enter", "Escape", "Up", "Down", "Tab"):
+            return
+        filtrar()
+
+    def ao_passar(evento):
+        if visiveis:
+            marcar(lista.nearest(evento.y))
+
+    def ao_clicar(evento):
+        if visiveis:
+            var.set(visiveis[lista.nearest(evento.y)])
+            marcar(None)
+            campo.event_generate("<<NomeEscolhido>>")
+        return "break"
+
+    campo.nome_marcado = marcado
+    campo.bind("<KeyRelease>", ao_digitar, add="+")
+    campo.bind("<Down>", lambda _e: mover(1), add="+")
+    campo.bind("<Up>", lambda _e: mover(-1), add="+")
+    campo.bind("<Map>", lambda _e: campo.after_idle(posicionar), add="+")
+    campo.bind("<Destroy>", lambda _e: lista.destroy() if lista.winfo_exists() else None, add="+")
+    lista.bind("<Motion>", ao_passar)
+    lista.bind("<Button-1>", ao_clicar)
+    lista.bind("<ButtonRelease-1>", lambda _e: "break")
+    filtrar()
     return campo
 
 
 def nome_do_campo(campo) -> str:
-    """Texto do campo, completado com o nome padrão que começa igual."""
+    """Nome marcado na lista; sem marcação, o texto digitado (completado se der)."""
+    marcado = getattr(campo, "nome_marcado", lambda: None)()
+    if marcado:
+        return marcado
     return completar_nome_comodo(campo.get(), getattr(campo, "opcoes_nome", ()))
 
 
-def abrir_lista_nomes(campo) -> None:
-    """Mostra a lista de nomes logo que o campo aparece (um clique escolhe)."""
-    def abrir():
-        try:
-            if campo.winfo_exists() and campo.cget("values"):
-                campo.tk.call("ttk::combobox::Post", campo)
-        except tk.TclError:
-            pass
-
-    campo.after(60, abrir)
-
-
 def foco_no_campo_nome(campo) -> bool:
-    """True se o foco está no campo ou na lista aberta dele."""
+    """True se o foco ainda está no campo."""
     try:
         return str(campo.tk.call("focus")).startswith(str(campo))
     except tk.TclError:

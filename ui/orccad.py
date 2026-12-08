@@ -17,7 +17,6 @@ from core.orccad_storage import (
 from ui.desenho_2d import (
     CAMPOS_DESENHO_AREA_COMUM,
     PainelDesenho2D,
-    abrir_lista_nomes,
     criar_campo_nome_comodo,
     foco_no_campo_nome,
     nome_do_campo,
@@ -449,7 +448,6 @@ class JanelaORCCAD:
         )
         entrada.focus_set()
         entrada.select_range(0, "end")
-        abrir_lista_nomes(entrada)
         terminou = False
 
         def aplicar(_e=None):
@@ -469,12 +467,11 @@ class JanelaORCCAD:
             return "break"
 
         def ao_sair(_e=None):
-            # Abrir a lista de sugestões também tira o foco do campo: aí não aplica.
             entrada.after_idle(lambda: None if foco_no_campo_nome(entrada) else aplicar())
 
         entrada.bind("<Return>", aplicar)
         entrada.bind("<KP_Enter>", aplicar)
-        entrada.bind("<<ComboboxSelected>>", aplicar)
+        entrada.bind("<<NomeEscolhido>>", aplicar)
         entrada.bind("<Escape>", cancelar)
         entrada.bind("<FocusOut>", ao_sair)
         self._linhas_comodos.append(entrada)

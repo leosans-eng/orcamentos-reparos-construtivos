@@ -15,15 +15,31 @@ from orc_motor.desenho.medidas import (
     MedidasEstrutura,
     Volume,
     detectar_comodos,
+    espessura_da_parede,
     medidas_dos_resultados,
     medidas_estrutura,
     volume_estrutura,
 )
-from orc_motor.desenho.modelo import Camada, Desenho, NomeComodo, desenho_de_dict, desenho_em_dict
+from orc_motor.desenho.modelo import (
+    Camada,
+    Desenho,
+    NomeComodo,
+    Porta,
+    desenho_de_dict,
+    desenho_em_dict,
+)
+from orc_motor.desenho.portas import (
+    LARGURA_BANHEIRO_M,
+    LARGURA_PADRAO_M,
+    folha_aberta,
+    porta_automatica,
+)
 
 __all__ = [
     "CAMPOS_MEDIDAS",
     "EXTENSAO",
+    "LARGURA_BANHEIRO_M",
+    "LARGURA_PADRAO_M",
     "VERSAO_ARQUIVO",
     "Camada",
     "Comodo",
@@ -32,14 +48,18 @@ __all__ = [
     "MedidasEstrutura",
     "NomeComodo",
     "Ponto",
+    "Porta",
     "Volume",
     "desenho_de_dict",
     "desenho_em_dict",
     "detectar_comodos",
+    "espessura_da_parede",
+    "folha_aberta",
     "gravar_orccad",
     "ler_orccad",
     "ler_orccad_dados",
     "medidas_dos_resultados",
     "medidas_estrutura",
+    "porta_automatica",
     "volume_estrutura",
 ]

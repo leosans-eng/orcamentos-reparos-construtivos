@@ -65,6 +65,9 @@ Outros recursos:
 
 - Desenho de plantas em metros, com polilinha (tecla **L**), retângulo, **Orto**, **Polar**, snap nos pontos, guias, deslocamento (offset), mover e cotas
 - Os **cômodos** fechados são encontrados sozinhos, com área e perímetro de cada um e o total; um clique copia a medida
+- Nomes dos cômodos com lista dos nomes padrão (Sala, Circulação, Dormitórios…), e a tabela sempre na mesma ordem
+- **Espessura** das paredes externas e internas (e, com o botão direito, de uma parede só): a área e o perímetro passam a ser os úteis
+- **Portas** (tecla **P**): já abrem para dentro do cômodo, encostando na parede mais próxima (0,80 m; 0,70 m no banheiro); só completam o desenho, sem mudar medidas
 - Dentro da Área Comum, uma planta por estrutura, salva no rascunho
 - Pelo Hub (**Ferramentas → ORCCAD**), funciona sozinho e salva desenhos em arquivos `.orccad`
 
@@ -267,7 +270,8 @@ orcamentos-reparos-construtivos/
 │   │   ├── geometria.py            # Geometria e snap do ORCCAD
 │   │   ├── edicao.py               # Seleção, mover, apagar e cotas do ORCCAD
 │   │   ├── comodos.py              # Encontra os cômodos fechados de uma planta
-│   │   ├── modelo.py               # Desenho, Camada e nomes dos cômodos
+│   │   ├── modelo.py               # Desenho, Camada, portas e nomes dos cômodos
+│   │   ├── portas.py               # Para que lado a porta abre e a largura padrão
 │   │   ├── medidas.py              # Cômodos, as 8 medidas da estrutura e o volume (3D)
 │   │   └── arquivo.py              # Formato .orccad, com checagem da versão
 │   └── tests/                      # Testes do pacote (pytest) e desenhos de referência

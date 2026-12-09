@@ -101,14 +101,14 @@ def detectar_comodos(desenho: Desenho) -> list[Comodo]:
 
     Cada cômodo traz nome (o dado pelo usuário ou "Cômodo N"), área e perímetro
     brutos e, se houver espessura de parede, área, perímetro e polígono úteis.
+    Vêm na ordem padrão (Sala, Circulação, Dormitórios…).
     """
-    paredes = [(p.pontos, p.fechado) for p in desenho.paredes if p.desenhada]
+    paredes = [p for p in desenho.paredes if p.desenhada]
     if not paredes:
         return []
     externa = desenho.externa
-    linhas = [(externa.pontos, externa.fechado)] + paredes
-    segmentos_externa = _segmentos(externa.pontos, externa.fechado)
-    espessura = desenho.espessura_paredes_m
+    linhas = [(externa.pontos, externa.fechado)] + [(p.pontos, p.fechado) for p in paredes]
+    recuos = recuos_das_paredes(desenho)
     finais = []
     for comodo in _comodos.detectar_comodos(linhas):
         nome = comodo.nome
@@ -116,8 +116,8 @@ def detectar_comodos(desenho: Desenho) -> list[Comodo]:
             if ponto_dentro(nome_salvo.posicao, comodo):
                 nome = nome_salvo.nome
         extra = {}
-        if espessura > 0:
-            util = medidas_uteis(comodo, segmentos_externa, espessura)
+        if desenho.tem_espessura:
+            util = medidas_uteis(comodo, recuos, desenho.espessura_interna_m / 2.0)
             if util is None:
                 extra = {"area_util_m2": 0.0, "perimetro_util_m": 0.0}
             else:
@@ -128,6 +128,23 @@ def detectar_comodos(desenho: Desenho) -> list[Comodo]:
                 }
         finais.append(replace(comodo, nome=nome, **extra))
     return ordenar_comodos(finais)
+
+
+def espessura_da_parede(desenho: Desenho, parede: Camada) -> float:
+    """Espessura que vale para a parede interna: a própria ou a geral."""
+    return parede.espessura_m if parede.espessura_m is not None else desenho.espessura_interna_m
+
+
+def recuos_das_paredes(desenho: Desenho) -> list[tuple[Ponto, Ponto, float]]:
+    """Cada linha desenhada e quanto a parede dela avança para dentro do cômodo."""
+    recuos = [
+        (a, b, desenho.espessura_externa_m)
+        for a, b in _segmentos(desenho.externa.pontos, desenho.externa.fechado)
+    ]
+    for parede in desenho.paredes:
+        metade = espessura_da_parede(desenho, parede) / 2.0
+        recuos += [(a, b, metade) for a, b in _segmentos(parede.pontos, parede.fechado)]
+    return recuos
 
 
 def volume_estrutura(

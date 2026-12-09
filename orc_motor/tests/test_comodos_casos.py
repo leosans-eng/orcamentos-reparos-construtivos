@@ -35,7 +35,8 @@ def test_armario_solto_e_descontado_do_comodo_em_volta():
             _linha((2, 2), (3, 2), (3, 3), (2, 3), fechado=True),
         ),
         nomes_comodos=(NomeComodo(Ponto(9, 3), "Quarto"),),
-        espessura_paredes_m=0.2,
+        espessura_externa_m=0.2,
+        espessura_interna_m=0.2,
     )
     assert _areas(detectar_comodos(desenho)) == [
         ("Cômodo 1", 36.08),
@@ -76,7 +77,8 @@ def test_nome_vale_para_o_comodo_que_contem_o_ponto(espessura):
         externa=_linha((0, 0), (6, 0), (6, 4), (0, 4), fechado=True),
         paredes=(_linha((3, 0), (3, 4)),),
         nomes_comodos=(NomeComodo(Ponto(1, 1), "Dormitório 2"), NomeComodo(Ponto(5, 3), "Dormitório 1")),
-        espessura_paredes_m=espessura,
+        espessura_externa_m=espessura,
+        espessura_interna_m=espessura,
     )
     nomes = sorted(c.nome for c in detectar_comodos(desenho))
     assert nomes == ["Dormitório 1", "Dormitório 2"]

@@ -11,7 +11,9 @@ from orc_motor.desenho.modelo import Desenho, desenho_de_dict, desenho_em_dict
 
 EXTENSAO = ".orccad"
 TIPO_ARQUIVO = "orccad"
-VERSAO_ARQUIVO = 1
+# 2: portas e espessura externa/interna/por parede. Versões antigas do ORC
+# recusam o arquivo (avisando para atualizar) em vez de perder essas informações.
+VERSAO_ARQUIVO = 2
 
 
 class ErroOrccad(ValueError):

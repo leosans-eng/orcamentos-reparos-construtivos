@@ -20,10 +20,10 @@ from orc_motor.desenho.geometria import (
     area_poligono,
     comprimento_ao_longo,
     dict_para_camadas,
-    desenho_camadas_para_dict,
     distancia,
     estender_ate_linhas,
     lado_do_ponto,
+    normal_esquerda,
     offset_retangulo,
     offset_retangulo_comprimento,
     offset_segmento,
@@ -37,6 +37,7 @@ from orc_motor.desenho.geometria import (
     resultado_desenho,
     retangulo_eixos,
     segmento_mais_proximo,
+    unidade_direcao,
 )
 from orc_motor.desenho import (
     CAMPOS_MEDIDAS,
@@ -44,14 +45,25 @@ from orc_motor.desenho import (
     Comodo,
     Desenho,
     NomeComodo,
+    Porta,
     desenho_de_dict,
+    desenho_em_dict,
     detectar_comodos,
+    folha_aberta,
+    porta_automatica,
 )
 from orc_motor.desenho.comodos import (
     completar_nome_comodo,
     nome_automatico,
     opcoes_nome_comodo,
     ponto_dentro,
+)
+from orc_motor.desenho.portas import (
+    LARGURA_MINIMA_M,
+    com_largura,
+    largura_padrao,
+    trocar_dobradica,
+    trocar_sentido,
 )
 from orc_motor.desenho.edicao import (
     HistoricoDesenho,
@@ -97,6 +109,10 @@ CHAVES_MEDIDA_ORCCAD = frozenset(
 COR_EXTERNA = "#006699"
 COR_HALL = "#2e7d32"
 COR_PAREDE = "#795548"
+COR_MASSA_PAREDE = "#e3d9d4"  # faixa com a espessura real da parede
+COR_PORTA = "#37474f"
+COR_PORTA_SOLTA = "#e53935"  # porta que ficou fora de qualquer parede
+FUNDO_CANVAS = "#fbfcfd"
 COR_ROTULO_COMODO = "#455a64"
 COR_SELECAO = "#1e88e5"
 COR_GRIP = "#1565c0"
@@ -141,7 +157,15 @@ class PainelDesenho2D(tk.Frame):
         # Nomes dados pelo usuário: (ponto, nome). O nome vale para o cômodo
         # que contém o ponto, então continua certo quando surgem paredes novas.
         self._nomes_comodos: list[tuple[Ponto, str]] = []
-        self.espessura_paredes = 0.0  # metros; 0 = medidas pelo eixo
+        # Espessuras gerais em metros (0 = medidas pelo eixo). Cada parede
+        # interna pode ter a sua em self._camadas["parede_N"]["espessura"].
+        self.espessura_externa = 0.0
+        self.espessura_interna = 0.0
+        # Portas: só completam o desenho, não mudam medidas.
+        self._portas: list[Porta] = []
+        self._porta_sel: int | None = None
+        self._porta_previa: Porta | None = None
+        self._porta_ref: Ponto | None = None  # canto de onde se mede a porta
         # "selecao" é o estado sem comando: clique seleciona, como no AutoCAD.
         self._ferramenta = "selecao"
         self._canto_ret = None
@@ -292,30 +316,38 @@ class PainelDesenho2D(tk.Frame):
         """Cômodos formados pela Externa + paredes (vazio se não há paredes)."""
         if not self._com_paredes:
             return []
-        paredes = [
-            (d["pontos"], bool(d["fechado"]))
-            for k, d in self._camadas.items()
-            if self._eh_parede(k) and len(d["pontos"]) >= 2
-        ]
-        if not paredes:
+        desenho = self.desenho()
+        if not any(p.desenhada for p in desenho.paredes):
             return []
-        externa = self._camadas["externa"]
+        # Portas não mudam os cômodos: ficam fora da chave do cache.
         chave = (
-            tuple(externa["pontos"]),
-            bool(externa["fechado"]),
-            tuple((tuple(pts), f) for pts, f in paredes),
-            tuple(self._nomes_comodos),
-            self.espessura_paredes,
+            desenho.externa,
+            desenho.paredes,
+            desenho.nomes_comodos,
+            desenho.espessura_externa_m,
+            desenho.espessura_interna_m,
         )
         if self._cache_comodos[0] != chave:
-            desenho = Desenho(
-                externa=Camada(tuple(externa["pontos"]), bool(externa["fechado"])),
-                paredes=tuple(Camada(tuple(pts), f) for pts, f in paredes),
-                nomes_comodos=tuple(NomeComodo(p, n) for p, n in self._nomes_comodos),
-                espessura_paredes_m=self.espessura_paredes,
-            )
             self._cache_comodos = (chave, detectar_comodos(desenho))
         return self._cache_comodos[1]
+
+    def desenho(self) -> Desenho:
+        """O desenho atual no formato do orc_motor."""
+        externa = self._camadas["externa"]
+        hall = self._camadas["hall"]
+        return Desenho(
+            externa=Camada(tuple(externa["pontos"]), bool(externa["fechado"])),
+            hall=Camada(tuple(hall["pontos"]), bool(hall["fechado"])),
+            paredes=tuple(
+                Camada(tuple(d["pontos"]), bool(d["fechado"]), d.get("espessura"))
+                for d in (self._camadas[k] for k in self._chaves_paredes())
+                if len(d["pontos"]) >= 2
+            ),
+            nomes_comodos=tuple(NomeComodo(p, n) for p, n in self._nomes_comodos),
+            espessura_externa_m=self.espessura_externa,
+            espessura_interna_m=self.espessura_interna,
+            portas=tuple(self._portas),
+        )
 
     def nomes_dos_outros_comodos(self, indice: int) -> list[str]:
         return [c.nome for i, c in enumerate(self.comodos()) if i != indice]
@@ -337,11 +369,36 @@ class PainelDesenho2D(tk.Frame):
         self._redesenhar_estatico()
         self._avisar_resultado()
 
-    def definir_espessura(self, metros: float):
+    def definir_espessura(self, tipo: str, metros: float):
+        """Espessura geral das paredes "externa" ou "interna" (em metros)."""
         metros = max(0.0, float(metros))
-        if abs(metros - self.espessura_paredes) < 1e-9:
+        atributo = "espessura_externa" if tipo == "externa" else "espessura_interna"
+        if abs(metros - getattr(self, atributo)) < 1e-9:
             return
-        self.espessura_paredes = metros
+        self._registrar()
+        setattr(self, atributo, metros)
+        self._redesenhar_estatico()
+        self._avisar_resultado()
+
+    def espessura_parede(self, chave: str) -> float:
+        """Espessura que vale para a parede interna (a própria ou a geral)."""
+        return self.espessura_interna if self._camadas[chave].get("espessura") is None else self._camadas[chave]["espessura"]
+
+    def definir_espessura_parede(self, chave: str, metros: float | None):
+        """Espessura própria de uma parede interna; None volta para a geral."""
+        dados = self._camadas.get(chave)
+        if dados is None or not self._eh_parede(chave):
+            return
+        if metros is not None:
+            metros = max(0.0, float(metros))
+        atual = dados.get("espessura")
+        if atual == metros or (atual is not None and metros is not None and abs(atual - metros) < 1e-9):
+            return
+        self._registrar()
+        if metros is None:
+            dados.pop("espessura", None)
+        else:
+            dados["espessura"] = metros
         self._redesenhar_estatico()
         self._avisar_resultado()
 
@@ -383,11 +440,18 @@ class PainelDesenho2D(tk.Frame):
             "camadas": copiar_camadas(self._camadas),
             "ativa": self.camada_ativa,
             "nomes": list(self._nomes_comodos),
+            "portas": list(self._portas),
+            "espessuras": (self.espessura_externa, self.espessura_interna),
         }
 
     def _restaurar(self, estado: dict):
         self._camadas = copiar_camadas(estado["camadas"])
         self._nomes_comodos = list(estado.get("nomes", []))
+        self._portas = list(estado.get("portas", []))
+        self._porta_sel = None
+        self.espessura_externa, self.espessura_interna = estado.get(
+            "espessuras", (self.espessura_externa, self.espessura_interna)
+        )
         ativa = estado.get("ativa") or "externa"
         self.camada_ativa = ativa if ativa in self._camadas else "externa"
         if self._eh_parede(ativa) and ativa not in self._camadas:
@@ -409,6 +473,8 @@ class PainelDesenho2D(tk.Frame):
         self._grip = None
         self._grip_por_arraste = False
         self._fechar_editor_cota()
+        self._porta_previa = None
+        self._porta_ref = None
         if self._ferramenta.startswith("offset"):
             self._limpar_estado_offset(restaurar_hall=True)
 
@@ -458,6 +524,9 @@ class PainelDesenho2D(tk.Frame):
             # Na camada Paredes, "Limpar" apaga todas as paredes.
             if any(self._camadas[k]["pontos"] for k in self._chaves_paredes()):
                 self._registrar()
+            sem_parede = set(self._portas_das_camadas(set(self._chaves_paredes())))
+            self._portas = [p for i, p in enumerate(self._portas) if i not in sem_parede]
+            self._porta_sel = None
             for chave in self._chaves_paredes():
                 del self._camadas[chave]
             self._selecao = {s for s in self._selecao if s[0] in self._camadas}
@@ -471,6 +540,9 @@ class PainelDesenho2D(tk.Frame):
             return
         if self.pontos or self.fechado:
             self._registrar()
+        sem_parede = set(self._portas_das_camadas({self.camada_ativa}))
+        self._portas = [p for i, p in enumerate(self._portas) if i not in sem_parede]
+        self._porta_sel = None
         self.pontos.clear()
         self.fechado = False
         self._ultimo_snap = None
@@ -483,8 +555,10 @@ class PainelDesenho2D(tk.Frame):
 
     def limpar_tudo(self):
         self._cancelar_comandos()
-        if any(d["pontos"] for d in self._camadas.values()):
+        if any(d["pontos"] for d in self._camadas.values()) or self._portas:
             self._registrar()
+        self._portas = []
+        self._porta_sel = None
         for chave in self._chaves_paredes():
             del self._camadas[chave]
         for chave in self._camadas:
@@ -500,27 +574,7 @@ class PainelDesenho2D(tk.Frame):
         self._set_status(self._msg_inicio())
 
     def exportar(self) -> dict:
-        dados = self._exportar_camadas()
-        if self._nomes_comodos:
-            dados["nomes_comodos"] = [
-                {"x": float(p.x), "y": float(p.y), "nome": n}
-                for p, n in self._nomes_comodos
-            ]
-        if self.espessura_paredes > 0:
-            dados["espessura_paredes_m"] = float(self.espessura_paredes)
-        return dados
-
-    def _exportar_camadas(self) -> dict:
-        return desenho_camadas_para_dict(
-            externa_pontos=self._camadas["externa"]["pontos"],
-            externa_fechado=self._camadas["externa"]["fechado"],
-            hall_pontos=self._camadas["hall"]["pontos"],
-            hall_fechado=self._camadas["hall"]["fechado"],
-            paredes=[
-                (self._camadas[k]["pontos"], bool(self._camadas[k]["fechado"]))
-                for k in self._chaves_paredes()
-            ],
-        )
+        return desenho_em_dict(self.desenho())
 
     def carregar(self, dados):
         camadas = dict_para_camadas(dados)
@@ -533,11 +587,19 @@ class PainelDesenho2D(tk.Frame):
         # Nomes e espessura ANTES de qualquer redesenho ou aviso: senão a tabela
         # de cômodos era montada com os do desenho anterior.
         self._nomes_comodos = []
-        self.espessura_paredes = 0.0
+        self._portas = []
+        self._porta_sel = None
+        self.espessura_externa = self.espessura_interna = 0.0
         if self._com_paredes:
             lido = desenho_de_dict(dados)
             self._nomes_comodos = [(n.posicao, n.nome) for n in lido.nomes_comodos]
-            self.espessura_paredes = lido.espessura_paredes_m
+            self._portas = list(lido.portas)
+            self.espessura_externa = lido.espessura_externa_m
+            self.espessura_interna = lido.espessura_interna_m
+            # lido.paredes vem na mesma ordem das chaves parede_1, parede_2…
+            for chave, parede in zip(self._chaves_paredes(), lido.paredes):
+                if parede.espessura_m is not None:
+                    self._camadas[chave]["espessura"] = parede.espessura_m
         self.camada_ativa = "externa"
         self._limpar_estado_offset(restaurar_hall=False)
         self._cancelar_comandos()
@@ -733,6 +795,16 @@ class PainelDesenho2D(tk.Frame):
             "2) Digite a distância vazia / profundidade (m) e Enter\n"
             "3) Estique o comprimento (digite ou arraste) e Enter/clique.",
         )
+        if self._com_paredes:
+            _btn(
+                "cad-porta",
+                self.iniciar_porta,
+                (0, 4),
+                "Porta",
+                "Clique numa parede para colocar a porta, ou digite a distância\n"
+                "até o canto verde e tecle Enter.\n"
+                "Botão direito na porta: trocar lado, sentido ou largura. Atalho: P.",
+            )
         _btn(
             "cad-move",
             self.iniciar_mover,
@@ -740,7 +812,7 @@ class PainelDesenho2D(tk.Frame):
             "Mover",
             "Move as linhas selecionadas; as paredes vizinhas esticam.\n"
             "1) Selecione (clique ou janela)  2) Ponto base  3) Destino\n"
-            "No destino, digite a distância (m) e Enter. Atalho: M.",
+            "No destino, digite a distância (m) e tecle Enter. Atalho: M.",
         )
         _btn(
             "checkmark-circle-outline",
@@ -813,6 +885,7 @@ class PainelDesenho2D(tk.Frame):
             "Ctrl+Z / Ctrl+Y · roda: zoom · espaço+arraste: pan"
             + (
                 "\nPAREDES: Enter ou botão direito termina a parede e começa outra"
+                "\nP: porta · botão direito numa parede: espessura só dela"
                 if self._com_paredes
                 else ""
             ),
@@ -1301,6 +1374,11 @@ class PainelDesenho2D(tk.Frame):
                 "(o lado segue o cursor)."
             )
             return
+        if self._ferramenta == "porta":
+            self._cursor_tela = (event.x, event.y)
+            self._calcular_previa_porta()
+            self._colocar_porta()
+            return
         if self._ferramenta == "selecao":
             self._clique_selecao(event)
             return
@@ -1320,6 +1398,555 @@ class PainelDesenho2D(tk.Frame):
             self._clique_retangulo(snap.ponto)
             return
         self._clique_polilinha(snap)
+
+    # ------------------------------------------------------------------
+    # Portas e espessura por parede
+    # ------------------------------------------------------------------
+
+    def _linhas_com_chave(self) -> list[tuple[str, int, Ponto, Ponto]]:
+        """(camada, índice, a, b) de cada lado da Externa e das paredes internas."""
+        saida = []
+        for nome in ["externa"] + self._chaves_paredes():
+            dados = self._camadas[nome]
+            pts = dados["pontos"]
+            n = len(pts)
+            for i in indices_segmentos(n, bool(dados["fechado"])):
+                ia, ib = extremos_segmento(n, i)
+                saida.append((nome, i, pts[ia], pts[ib]))
+        return saida
+
+    def _linha_da_porta(self, porta: Porta) -> tuple[str, int, Ponto, Ponto] | None:
+        for nome, i, a, b in self._linhas_com_chave():
+            if _no_segmento(porta.dobradica, a, b) and _no_segmento(porta.batente, a, b):
+                return nome, i, a, b
+        return None
+
+    def _espessura_da_linha(self, nome: str) -> float:
+        if nome == "externa":
+            return self.espessura_externa
+        return self.espessura_parede(nome)
+
+    def iniciar_porta(self):
+        if not self._com_paredes:
+            return
+        self._cancelar_comandos()
+        self._selecao.clear()
+        self._porta_sel = None
+        if self._eh_parede(self.camada_ativa) and self.pontos and not self.fechado:
+            self._nova_parede()
+        self._ferramenta = "porta"
+        self._redesenhar_estatico()
+        self._atualizar_volante()
+        self._set_status(
+            "Porta: aponte uma parede e clique, ou digite a distância até o canto verde "
+            "e Enter. Esc sai."
+        )
+
+    def _calcular_previa_porta(self) -> None:
+        """Porta que seria colocada no cursor (ou na distância digitada)."""
+        self._porta_previa = None
+        self._porta_ref = None
+        cursor = self._tela_para_mundo(*self._cursor_tela)
+        linhas = self._linhas_com_chave()
+        achado = segmento_mais_proximo(
+            cursor,
+            [(a, b) for _n, _i, a, b in linhas],
+            max_dist=max(0.3, _TOL_LINHA_PX * 2 / self._zoom),
+        )
+        if achado is None:
+            return
+        i, a, b, _d = achado
+        nome = linhas[i][0]
+        u = _unitario(a, b)
+        p = ponto_no_segmento(cursor, a, b)
+        t_cursor = (p.x - a.x) * u.x + (p.y - a.y) * u.y
+        trecho = self._trecho_livre(nome, linhas[i][1], a, b, t_cursor)
+        if trecho is None:
+            return  # cursor em cima do encontro com outra parede
+        livre_de, livre_ate = trecho
+        if livre_ate - livre_de < LARGURA_MINIMA_M:
+            return
+        comodos = self.comodos()
+        largura = min(
+            largura_padrao(comodos, _andar(p, u, -0.01), _andar(p, u, 0.01)),
+            livre_ate - livre_de,
+        )
+        # Referência: a face da parede mais perto do cursor (o "canto" de verdade,
+        # já descontando a espessura de quem chega nesta parede).
+        if t_cursor - livre_de <= livre_ate - t_cursor:
+            t_ref, sinal = livre_de, 1.0
+        else:
+            t_ref, sinal = livre_ate, -1.0
+        if self._buffer:
+            try:
+                ate_vao = parse_decimal_br(self._buffer)
+            except ValueError:
+                return
+        else:
+            # Centro do vão no cursor, com o começo arredondado a cada 5 cm.
+            ate_vao = max(0.0, round((abs(t_cursor - t_ref) - largura / 2) / 0.05) * 0.05)
+        t_perto = t_ref + sinal * ate_vao
+        t_longe = t_perto + sinal * largura
+        deslocar = 0.0
+        if max(t_perto, t_longe) > livre_ate + 1e-9:
+            deslocar = livre_ate - max(t_perto, t_longe)
+        elif min(t_perto, t_longe) < livre_de - 1e-9:
+            deslocar = livre_de - min(t_perto, t_longe)
+        if self._buffer and abs(deslocar) > 1e-6:
+            return  # a distância digitada não cabe neste trecho da parede
+        perto = _andar(a, u, t_perto + deslocar)
+        longe = _andar(a, u, t_longe + deslocar)
+        self._porta_ref = _andar(a, u, t_ref)
+        self._porta_previa = porta_automatica(comodos, perto, longe)
+
+    def _trecho_livre(
+        self, nome: str, indice: int, a: Ponto, b: Ponto, t_cursor: float
+    ) -> tuple[float, float] | None:
+        """Trecho da linha a→b (em metros a partir de a) sem outra parede no caminho.
+
+        Onde outra parede encosta ou cruza, a massa dela ocupa um pedaço desta
+        linha: a parede externa avança a espessura inteira para dentro; uma
+        parede interna, metade para cada lado do eixo.
+        """
+        comprimento = distancia(a, b)
+        ocupados = []
+        for outro, j, c, d in self._linhas_com_chave():
+            if outro == nome and j == indice:
+                continue
+            cruzamento = _cruzamento(a, b, c, d)
+            if cruzamento is None:
+                continue
+            t, seno = cruzamento
+            espessura = self._espessura_da_linha(outro)
+            meia = espessura if outro == "externa" else espessura / 2
+            if meia <= 0:
+                continue
+            meia /= seno  # parede chegando torta ocupa mais
+            ocupados.append((t - meia, t + meia))
+        if any(de < t_cursor < ate for de, ate in ocupados):
+            return None
+        livre_de = max([0.0] + [ate for de, ate in ocupados if ate <= t_cursor])
+        livre_ate = min([comprimento] + [de for de, ate in ocupados if de >= t_cursor])
+        return livre_de, livre_ate
+
+    def _colocar_porta(self) -> None:
+        porta = self._porta_previa
+        if porta is None:
+            self._set_status(
+                "A porta não cabe aí. Aponte outra parede ou digite outra distância."
+                if self._buffer
+                else "Aponte uma parede para colocar a porta."
+            )
+            return
+        if any(_portas_se_cruzam(porta, outra) for outra in self._portas):
+            self._set_status("Já existe uma porta neste lugar.")
+            return
+        self._registrar()
+        self._portas.append(porta)
+        self._buffer = ""
+        self._redesenhar_estatico()
+        self._atualizar_volante()
+        self._avisar_resultado()
+        self._set_status(
+            f"Porta de {formatar_decimal_br(porta.largura_m, 2)} m colocada. "
+            "Clique em outra parede ou Esc para sair."
+        )
+
+    def _porta_em(self, sx: float, sy: float) -> int | None:
+        """Índice da porta sob o cursor (vão, folha ou área do giro)."""
+        c = self._tela_para_mundo(sx, sy)
+        tol = _TOL_LINHA_PX / self._zoom
+        for indice in range(len(self._portas) - 1, -1, -1):
+            porta = self._portas[indice]
+            d, b, f = porta.dobradica, porta.batente, folha_aberta(porta)
+            if distancia(c, ponto_no_segmento(c, d, b)) <= tol:
+                return indice
+            if distancia(c, ponto_no_segmento(c, d, f)) <= tol:
+                return indice
+            vx, vy = c.x - d.x, c.y - d.y
+            dentro_do_giro = (
+                math.hypot(vx, vy) <= porta.largura_m
+                and vx * (b.x - d.x) + vy * (b.y - d.y) >= 0
+                and vx * (f.x - d.x) + vy * (f.y - d.y) >= 0
+            )
+            if dentro_do_giro:
+                return indice
+        return None
+
+    def _selecionar_porta(self, indice: int | None) -> None:
+        self._porta_sel = indice
+        if indice is not None:
+            self._selecao.clear()
+        self._redesenhar_estatico()
+        self._atualizar_volante()
+        if indice is not None:
+            porta = self._portas[indice]
+            self._set_status(
+                f"Porta de {formatar_decimal_br(porta.largura_m, 2)} m. Clique duas vezes para "
+                "mudar a largura; botão direito para mais opções; Delete apaga."
+            )
+
+    def _trocar_porta(self, indice: int, nova: Porta, mensagem: str) -> None:
+        if not 0 <= indice < len(self._portas) or nova == self._portas[indice]:
+            return
+        self._registrar()
+        self._portas[indice] = nova
+        self._porta_sel = indice
+        self._redesenhar_estatico()
+        self._atualizar_volante()
+        self._avisar_resultado()
+        self._set_status(mensagem)
+
+    def apagar_porta(self, indice: int) -> None:
+        if not 0 <= indice < len(self._portas):
+            return
+        self._registrar()
+        del self._portas[indice]
+        self._porta_sel = None
+        self._redesenhar_estatico()
+        self._atualizar_volante()
+        self._avisar_resultado()
+        self._set_status("Porta apagada. Ctrl+Z desfaz.")
+
+    def _portas_nas_linhas(self, linhas: set[tuple[str, int]]) -> list[int]:
+        """Portas que estão em alguma das linhas (camada, índice) indicadas."""
+        saida = []
+        for indice, porta in enumerate(self._portas):
+            linha = self._linha_da_porta(porta)
+            if linha is not None and (linha[0], linha[1]) in linhas:
+                saida.append(indice)
+        return saida
+
+    def _portas_das_camadas(self, nomes: set[str]) -> list[int]:
+        saida = []
+        for indice, porta in enumerate(self._portas):
+            linha = self._linha_da_porta(porta)
+            if linha is not None and linha[0] in nomes:
+                saida.append(indice)
+        return saida
+
+    def _abrir_editor_largura(self, indice: int) -> None:
+        porta = self._portas[indice]
+        meio = Ponto(
+            (porta.dobradica.x + porta.batente.x) / 2, (porta.dobradica.y + porta.batente.y) / 2
+        )
+
+        def aplicar(texto: str) -> None:
+            try:
+                metros = parse_decimal_br(texto)
+            except ValueError:
+                self._set_status("Largura inválida.")
+                return
+            if metros < LARGURA_MINIMA_M:
+                self._set_status(
+                    f"A largura mínima é {formatar_decimal_br(LARGURA_MINIMA_M, 2)} m."
+                )
+                return
+            nova = com_largura(self._portas[indice], metros)
+            linha = self._linha_da_porta(self._portas[indice])
+            if linha is not None and not _no_segmento(nova.batente, linha[2], linha[3]):
+                nova = trocar_dobradica(
+                    com_largura(trocar_dobradica(self._portas[indice]), metros)
+                )
+                if not _no_segmento(nova.dobradica, linha[2], linha[3]):
+                    self._set_status("Com essa largura a porta não cabe nesta parede.")
+                    return
+            self._trocar_porta(
+                indice, nova, f"Largura da porta: {formatar_decimal_br(metros, 2)} m. Ctrl+Z desfaz."
+            )
+
+        self._editor_numero(
+            meio, formatar_decimal_br(porta.largura_m, 2), "porta", indice, aplicar,
+            "Digite a largura da porta (m) e Enter. Esc cancela.",
+        )
+
+    def _abrir_editor_espessura_parede(self, chave: str, indice: int) -> None:
+        a, b = self._extremos(chave, indice)
+        meio = Ponto((a.x + b.x) / 2, (a.y + b.y) / 2)
+        propria = self._camadas[chave].get("espessura")
+
+        def aplicar(texto: str) -> None:
+            texto = texto.strip()
+            if not texto:
+                self.definir_espessura_parede(chave, None)
+                self._set_status("A parede voltou a usar a espessura geral das internas.")
+                return
+            try:
+                cm = parse_decimal_br(texto)
+            except ValueError:
+                cm = -1
+            if not 0 <= cm <= 100:
+                self._set_status("Espessura inválida: use de 0 a 100 cm.")
+                return
+            self.definir_espessura_parede(chave, cm / 100.0)
+            self._set_status(
+                f"Esta parede agora tem {formatar_decimal_br(cm, 1)} cm. Ctrl+Z desfaz."
+            )
+
+        self._editor_numero(
+            meio,
+            "" if propria is None else formatar_decimal_br(propria * 100, 1),
+            "espessura",
+            indice,
+            aplicar,
+            "Espessura desta parede em cm e Enter. Vazio volta para a espessura geral.",
+        )
+
+    def _editor_numero(self, onde: Ponto, valor: str, tipo: str, indice: int, aplicar, dica: str):
+        """Campo pequeno sobre o desenho (mesmo visual do editor de cota)."""
+        self._fechar_editor_cota()
+        sx, sy = self._mundo_para_tela(onde.x, onde.y)
+        var = tk.StringVar(value=valor)
+        entrada = tk.Entry(
+            self.canvas, textvariable=var, width=7, justify="center",
+            font=("Segoe UI", 9, "bold"), relief="solid", bd=1,
+        )
+        item = self.canvas.create_window(sx, sy - 14, window=entrada)
+        self._editor_cota = (entrada, item, tipo, indice)
+
+        def confirmar(_e=None):
+            texto = var.get()
+            self._fechar_editor_cota()
+            aplicar(texto)
+            return "break"
+
+        def cancelar(_e=None):
+            self._fechar_editor_cota()
+            self._set_status("")
+            return "break"
+
+        entrada.bind("<Return>", confirmar)
+        entrada.bind("<KP_Enter>", confirmar)
+        entrada.bind("<Escape>", cancelar)
+        entrada.bind("<FocusOut>", lambda _e: self._fechar_editor_cota())
+        entrada.focus_set()
+        entrada.select_range(0, "end")
+        self._set_status(dica)
+
+    def _menu_contexto(self, event) -> bool:
+        """Botão direito sem comando ativo: opções da porta ou da parede sob o cursor."""
+        if not self._com_paredes:
+            return False
+        menu = tk.Menu(self.canvas, tearoff=0)
+        indice = self._porta_em(event.x, event.y)
+        if indice is not None:
+            self._selecionar_porta(indice)
+            porta = self._portas[indice]
+            menu.add_command(
+                label="Trocar o lado da dobradiça",
+                command=lambda: self._trocar_porta(
+                    indice, trocar_dobradica(porta), "Dobradiça trocada de lado. Ctrl+Z desfaz."
+                ),
+            )
+            menu.add_command(
+                label="Abrir para o outro lado",
+                command=lambda: self._trocar_porta(
+                    indice, trocar_sentido(porta), "A porta agora abre para o outro lado. Ctrl+Z desfaz."
+                ),
+            )
+            menu.add_command(
+                label="Mudar a largura…", command=lambda: self._abrir_editor_largura(indice)
+            )
+            menu.add_separator()
+            menu.add_command(label="Apagar porta", command=lambda: self.apagar_porta(indice))
+        else:
+            linha = self._linha_em(event.x, event.y)
+            if linha is None or not (linha[0] == "externa" or self._eh_parede(linha[0])):
+                return False
+            chave, i = linha
+            if self._eh_parede(chave):
+                menu.add_command(
+                    label="Espessura desta parede…",
+                    command=lambda: self._abrir_editor_espessura_parede(chave, i),
+                )
+                if self._camadas[chave].get("espessura") is not None:
+                    menu.add_command(
+                        label="Usar a espessura geral",
+                        command=lambda: self.definir_espessura_parede(chave, None),
+                    )
+                menu.add_separator()
+            menu.add_command(label="Colocar porta", command=self.iniciar_porta)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return True
+
+    def _desenhar_massa_paredes(self):
+        """Faixa clara com a espessura real de cada parede (só para ver)."""
+        if not self._com_paredes:
+            return
+        c = self.canvas
+
+        def faixa(a: Ponto, b: Ponto, n: Ponto, de: float, ate: float):
+            pts = (_andar(a, n, de), _andar(b, n, de), _andar(b, n, ate), _andar(a, n, ate))
+            coords = []
+            for p in pts:
+                coords.extend(self._mundo_para_tela(p.x, p.y))
+            c.create_polygon(*coords, fill=COR_MASSA_PAREDE, outline="", tags="estatico")
+
+        externa = self._camadas["externa"]
+        t = self.espessura_externa
+        if t > 0 and externa["fechado"] and len(externa["pontos"]) >= 3:
+            pts = externa["pontos"]
+            para_dentro = 1.0 if _area_com_sinal(pts) > 0 else -1.0
+            for a, b in _pares(pts, fechado=True):
+                n = normal_esquerda(a, b)
+                faixa(a, b, Ponto(n.x * para_dentro, n.y * para_dentro), 0.0, t)
+        for chave in self._chaves_paredes():
+            dados = self._camadas[chave]
+            t = self.espessura_parede(chave)
+            if t <= 0:
+                continue
+            for a, b in _pares(dados["pontos"], fechado=bool(dados["fechado"])):
+                faixa(a, b, normal_esquerda(a, b), -t / 2, t / 2)
+            pts = dados["pontos"]
+            externa_segs = _pares(externa["pontos"], fechado=bool(externa["fechado"]))
+            outras = [
+                seg
+                for k in self._chaves_paredes()
+                if k != chave
+                for seg in _pares(self._camadas[k]["pontos"], fechado=bool(self._camadas[k]["fechado"]))
+            ]
+            for posicao, p in enumerate(pts):
+                # Encontro de paredes (dobra ou ponta em outra parede): preenche o
+                # canto. Na linha Externa não, para a massa não vazar para fora.
+                if any(_no_segmento(p, c, d) for c, d in externa_segs):
+                    continue
+                dobra = dados["fechado"] or 0 < posicao < len(pts) - 1
+                if not dobra and not any(_no_segmento(p, c, d) for c, d in outras):
+                    continue
+                x1, y1 = self._mundo_para_tela(p.x - t / 2, p.y - t / 2)
+                x2, y2 = self._mundo_para_tela(p.x + t / 2, p.y + t / 2)
+                c.create_rectangle(x1, y1, x2, y2, fill=COR_MASSA_PAREDE, outline="", tags="estatico")
+
+    def _desenhar_portas(self):
+        for indice, porta in enumerate(self._portas):
+            linha = self._linha_da_porta(porta)
+            if linha is None:
+                cor = COR_PORTA_SOLTA
+            elif indice == self._porta_sel:
+                cor = COR_SELECAO
+            else:
+                cor = COR_PORTA
+            self._desenhar_porta(porta, linha, cor, "estatico")
+
+    def _desenhar_porta(self, porta: Porta, linha, cor: str, tag: str, tracejado: bool = False):
+        """Vão na parede, batentes, folha aberta a 90° e o arco do giro."""
+        c = self.canvas
+        d, b = porta.dobradica, porta.batente
+        folha = folha_aberta(porta)
+        lado = _unitario(d, folha)  # para onde a porta abre
+        n = normal_esquerda(d, b)
+        # de/ate: onde a massa da parede começa e termina, medido ao longo de n.
+        # desloc: da linha até a face da parede do lado em que a porta abre.
+        if linha is None:
+            de, ate, desloc = 0.0, 0.0, 0.0
+        elif linha[0] == "externa":
+            # A linha Externa é a face de fora; a parede fica toda para dentro.
+            t = self.espessura_externa
+            para_dentro = 1.0 if _area_com_sinal(self._camadas["externa"]["pontos"]) > 0 else -1.0
+            de, ate = sorted((0.0, t * para_dentro))
+            abre_para_dentro = (n.x * lado.x + n.y * lado.y) * para_dentro > 0
+            desloc = t if abre_para_dentro else 0.0
+        else:
+            t = self._espessura_da_linha(linha[0])
+            de, ate, desloc = -t / 2, t / 2, t / 2
+        if linha is not None:
+            # Abre o vão: apaga a linha e a massa da parede entre os batentes.
+            margem = 2 / self._zoom
+            if ate - de > 1e-9:
+                pts = (_andar(d, n, de - margem), _andar(b, n, de - margem),
+                       _andar(b, n, ate + margem), _andar(d, n, ate + margem))
+                coords = []
+                for p in pts:
+                    coords.extend(self._mundo_para_tela(p.x, p.y))
+                c.create_polygon(*coords, fill=FUNDO_CANVAS, outline="", tags=tag)
+            x1, y1 = self._mundo_para_tela(d.x, d.y)
+            x2, y2 = self._mundo_para_tela(b.x, b.y)
+            c.create_line(x1, y1, x2, y2, fill=FUNDO_CANVAS, width=5, tags=tag)
+        meia_px = max(ate - de, 8 / self._zoom)
+        centro = (de + ate) / 2
+        for p in (d, b):
+            j1 = _andar(p, n, centro - meia_px / 2)
+            j2 = _andar(p, n, centro + meia_px / 2)
+            self._linha_tela(j1, j2, COR_PAREDE, 2, tag)
+        # Folha e arco partem da face da parede do lado em que a porta abre.
+        giro = _andar(d, lado, desloc)
+        ponta = _andar(folha, lado, desloc)
+        fechada = _andar(b, lado, desloc)
+        extra = {"dash": (4, 3)} if tracejado else {}
+        self._linha_tela(giro, ponta, cor, 2, tag, **extra)
+        gx, gy = self._mundo_para_tela(giro.x, giro.y)
+        r = porta.largura_m * self._zoom
+        inicio = _angulo_tela(gx, gy, *self._mundo_para_tela(fechada.x, fechada.y))
+        fim = _angulo_tela(gx, gy, *self._mundo_para_tela(ponta.x, ponta.y))
+        extensao = (fim - inicio + 180) % 360 - 180
+        c.create_arc(
+            gx - r, gy - r, gx + r, gy + r, start=inicio, extent=extensao,
+            style="arc", outline=cor, width=1, tags=tag, **extra,
+        )
+
+    def _volante_porta(self):
+        """Prévia da porta no cursor, com a distância até o canto de referência."""
+        self._calcular_previa_porta()
+        porta, ref = self._porta_previa, self._porta_ref
+        if porta is not None:
+            linha = self._linha_da_porta(porta)
+            self._desenhar_porta(porta, linha, "#f9a825", "volante", tracejado=True)
+            perto = min((porta.dobradica, porta.batente), key=lambda p: distancia(p, ref))
+            x1, y1 = self._mundo_para_tela(ref.x, ref.y)
+            x2, y2 = self._mundo_para_tela(perto.x, perto.y)
+            c = self.canvas
+            c.create_rectangle(x1 - 4, y1 - 4, x1 + 4, y1 + 4, outline="#43a047", width=2, tags="volante")
+            if distancia(ref, perto) > 1e-6:
+                c.create_line(x1, y1, x2, y2, fill="#43a047", width=2, dash=(6, 4), tags="volante")
+            texto = (
+                f"{self._buffer} m  (Enter coloca)"
+                if self._buffer
+                else f"{formatar_decimal_br(distancia(ref, perto), 2)} m do canto"
+            )
+            c.create_text(
+                (x1 + x2) / 2, (y1 + y2) / 2 - 14, text=texto, fill="#2e7d32",
+                font=("Segoe UI", 9, "bold"), tags="volante",
+            )
+        live = self._texto_live(None)
+        if live:
+            self._status.config(text=live)
+
+    def _sair_da_porta(self):
+        self._buffer = ""
+        self._porta_previa = None
+        self._porta_ref = None
+        self._ferramenta = "selecao"
+        self._redesenhar_estatico()
+        self._atualizar_volante()
+        self._set_status("")
+
+    def _portas_movidas(self, destino: Ponto) -> list[Porta]:
+        """Portas cuja parede foi movida inteira vão junto com ela."""
+        base = self._mover_base
+        dx, dy = destino.x - base.x, destino.y - base.y
+        movidos = vertices_da_selecao(self._camadas, self._selecao)
+        saida = []
+        for porta in self._portas:
+            linha = self._linha_da_porta(porta)
+            if linha is not None:
+                nome, i = linha[0], linha[1]
+                ia, ib = extremos_segmento(len(self._camadas[nome]["pontos"]), i)
+                if (nome, ia) in movidos and (nome, ib) in movidos:
+                    porta = Porta(
+                        Ponto(porta.dobradica.x + dx, porta.dobradica.y + dy),
+                        Ponto(porta.batente.x + dx, porta.batente.y + dy),
+                        porta.abre_para_esquerda,
+                    )
+            saida.append(porta)
+        return saida
+
+    def _linha_tela(self, a: Ponto, b: Ponto, cor: str, largura: int, tag: str, **kwargs):
+        x1, y1 = self._mundo_para_tela(a.x, a.y)
+        x2, y2 = self._mundo_para_tela(b.x, b.y)
+        self.canvas.create_line(x1, y1, x2, y2, fill=cor, width=largura, tags=tag, **kwargs)
 
     # ------------------------------------------------------------------
     # Seleção (estado sem comando), grips, mover, apagar e cotas
@@ -1374,6 +2001,11 @@ class PainelDesenho2D(tk.Frame):
                 "Esc cancela."
             )
             return
+        porta = self._porta_em(event.x, event.y) if not shift else None
+        if porta is not None:
+            self._selecionar_porta(porta)
+            return
+        self._porta_sel = None
         linha = self._linha_em(event.x, event.y)
         if linha is not None:
             if shift:
@@ -1394,6 +2026,7 @@ class PainelDesenho2D(tk.Frame):
     def _concluir_janela(self, com_shift: bool):
         sx0, sy0, sx1, sy1 = self._janela_sel
         self._janela_sel = None
+        self._porta_sel = None
         self._janela_por_arraste = False
         if abs(sx1 - sx0) < 2 and abs(sy1 - sy0) < 2:
             if not com_shift:
@@ -1502,6 +2135,7 @@ class PainelDesenho2D(tk.Frame):
             return
         if not quase_iguais(destino, self._mover_base):
             self._registrar()
+            self._portas = self._portas_movidas(destino)
             self._camadas = self._camadas_movidas(destino)
             msg = "Linhas movidas. Ctrl+Z desfaz."
         else:
@@ -1516,6 +2150,9 @@ class PainelDesenho2D(tk.Frame):
         self._set_status(msg)
 
     def apagar_selecao(self):
+        if self._ferramenta == "selecao" and self._porta_sel is not None:
+            self.apagar_porta(self._porta_sel)
+            return
         if self._ferramenta not in ("selecao",) or not self._selecao:
             self._set_status("Selecione linhas para apagar (clique ou janela).")
             return
@@ -1546,7 +2183,9 @@ class PainelDesenho2D(tk.Frame):
                 )
                 return
             dados["pontos"], dados["fechado"] = resultado
+        sem_parede = set(self._portas_nas_linhas(set(self._selecao)))
         self._registrar()
+        self._portas = [p for i, p in enumerate(self._portas) if i not in sem_parede]
         self._camadas = novas
         if self.camada_ativa not in self._camadas:
             self._nova_parede()
@@ -1562,6 +2201,10 @@ class PainelDesenho2D(tk.Frame):
         if self._ferramenta != "selecao" or self._espaco:
             return None
         self._janela_sel = None
+        porta = self._porta_em(event.x, event.y)
+        if porta is not None:
+            self._abrir_editor_largura(porta)
+            return "break"
         linha = self._linha_em(event.x, event.y, tol_px=_TOL_LINHA_PX + 6)
         if linha is None:
             indice = self._comodo_em(event.x, event.y)
@@ -1736,6 +2379,9 @@ class PainelDesenho2D(tk.Frame):
         if self._pan is not None:
             self._ao_pan_move(event)
             return
+        if self._ferramenta == "porta":
+            self._atualizar_volante()
+            return
         if self._ferramenta == "selecao" and self._grip is None:
             if self._janela_sel is not None:
                 self._janela_sel[2], self._janela_sel[3] = event.x, event.y
@@ -1825,10 +2471,15 @@ class PainelDesenho2D(tk.Frame):
         self._pan = None
         self.canvas.config(cursor="fleur" if self._espaco else "crosshair")
 
-    def _ao_direito(self, _event):
+    def _ao_direito(self, event):
         self.canvas.focus_set()
         if self._ferramenta.startswith("offset"):
             self._cancelar_offset()
+            return "break"
+        if self._ferramenta == "porta":
+            self._sair_da_porta()
+            return "break"
+        if self._ferramenta == "selecao" and self._grip is None and self._menu_contexto(event):
             return "break"
         if self._ferramenta in ("selecao", "mover"):
             return self._ao_escape()
@@ -1903,6 +2554,7 @@ class PainelDesenho2D(tk.Frame):
                 and self.pontos
                 and not self.fechado
             ) or self._ancora_inicio(self._ultimo_snap) is not None
+            desenhando = desenhando or self._ferramenta == "porta"
             if not (digitando_offset or digitando_edicao or desenhando):
                 return "break"
             if ch in ",." and ("," in self._buffer or "." in self._buffer):
@@ -1925,6 +2577,10 @@ class PainelDesenho2D(tk.Frame):
         if tecla == "m" and not self._buffer and self._ferramenta == "selecao":
             self.iniciar_mover()
             return "break"
+        if tecla == "p" and not self._buffer and self._com_paredes:
+            if self._ferramenta != "porta":
+                self.iniciar_porta()
+            return "break"
         if tecla == "l" and not self._buffer:
             # Como no AutoCAD: L = LINE (se já estiver desenhando, continua).
             if self._ferramenta != "polilinha":
@@ -1933,6 +2589,10 @@ class PainelDesenho2D(tk.Frame):
         return None
 
     def _ao_enter(self, _event=None):
+        if self._ferramenta == "porta":
+            self._calcular_previa_porta()
+            self._colocar_porta()
+            return "break"
         if self._ferramenta.startswith("offset"):
             if self._offset_fase == "comprimento":
                 if self._buffer:
@@ -2011,6 +2671,9 @@ class PainelDesenho2D(tk.Frame):
             self._atualizar_volante()
             self._set_status("Medida digitada cancelada.")
             return "break"
+        if self._ferramenta == "porta":
+            self._sair_da_porta()
+            return "break"
         if self._ferramenta == "mover":
             self._mover_base = None
             self._ferramenta = "selecao"
@@ -2044,8 +2707,9 @@ class PainelDesenho2D(tk.Frame):
             self._atualizar_volante()
             self._set_status("")
             return "break"
-        if self._selecao:
+        if self._selecao or self._porta_sel is not None:
             self._selecao.clear()
+            self._porta_sel = None
             self._redesenhar_estatico()
             self._atualizar_volante()
             self._set_status(self._msg_inicio())
@@ -2339,6 +3003,7 @@ class PainelDesenho2D(tk.Frame):
         c.create_line(ox, 0, ox, h, fill=cores.titulo, width=1, tags="estatico")
 
         self._desenhar_destaque_comodo()
+        self._desenhar_massa_paredes()
 
         for nome, cor_linha, fill_poly in (
             ("externa", COR_EXTERNA, "#d7e8f2"),
@@ -2390,6 +3055,7 @@ class PainelDesenho2D(tk.Frame):
                 )
 
         self._desenhar_paredes()
+        self._desenhar_portas()
         self._desenhar_rotulos_comodos()
 
         if self._offset_seg is not None:
@@ -2425,7 +3091,13 @@ class PainelDesenho2D(tk.Frame):
                     tags="estatico",
                 )
                 if modo_paredes:
-                    self._cota_segmento(a, b)
+                    texto = None
+                    if dados.get("espessura") is not None:
+                        texto = (
+                            f"{formatar_decimal_br(distancia(a, b), 2)} m · "
+                            f"{formatar_decimal_br(dados['espessura'] * 100, 1)} cm"
+                        )
+                    self._cota_segmento(a, b, texto=texto)
             if ativa:
                 for p in pts:
                     sx, sy = self._mundo_para_tela(p.x, p.y)
@@ -2473,7 +3145,7 @@ class PainelDesenho2D(tk.Frame):
                 fill=COR_ROTULO_COMODO, font=("Segoe UI", 8), tags="estatico",
             )
 
-    def _cota_segmento(self, a: Ponto, b: Ponto):
+    def _cota_segmento(self, a: Ponto, b: Ponto, *, texto: str | None = None):
         metros = distancia(a, b)
         if metros < 1e-6:
             return
@@ -2487,7 +3159,7 @@ class PainelDesenho2D(tk.Frame):
         mx, my = (x1 + x2) / 2 + nx * 12, (y1 + y2) / 2 + ny * 12
         self.canvas.create_text(
             mx, my,
-            text=f"{formatar_decimal_br(metros, 2)} m",
+            text=texto or f"{formatar_decimal_br(metros, 2)} m",
             fill="#c62828",
             font=("Segoe UI", 8, "bold"),
             tags="estatico",
@@ -2499,6 +3171,10 @@ class PainelDesenho2D(tk.Frame):
         snap = self._ultimo_snap
         origem = self._origem_atual()
         cores = self._cores
+
+        if self._ferramenta == "porta":
+            self._volante_porta()
+            return
 
         if self._ferramenta.startswith("offset"):
             cursor = self._tela_para_mundo(*self._cursor_tela)
@@ -2767,6 +3443,20 @@ class PainelDesenho2D(tk.Frame):
             c.create_rectangle(sx0, sy0, sx1, sy1, **kwargs)
 
     def _texto_live(self, snap: ResultadoSnap | None) -> str:
+        if self._ferramenta == "porta":
+            porta = self._porta_previa
+            if porta is None:
+                return (
+                    "Porta  ·  a distância digitada não cabe nesta parede"
+                    if self._buffer
+                    else "Porta  ·  aponte uma parede"
+                )
+            partes = ["Porta", f"{formatar_decimal_br(porta.largura_m, 2)} m"]
+            if self._buffer:
+                partes.append(f"digitando {self._buffer} m do canto verde  ·  Enter coloca")
+            else:
+                partes.append("clique para colocar ou digite a distância até o canto verde")
+            return "  ·  ".join(partes)
         if self._ferramenta.startswith("offset"):
             partes = [self._nome_camada()]
             partes.append(f"Offset {self._offset_modo or ''}".strip())
@@ -2824,7 +3514,7 @@ class PainelDesenho2D(tk.Frame):
         if snap and snap.rotulo:
             partes.append(snap.rotulo)
         if not self._buffer and self._ancora_inicio(snap) is not None:
-            partes.append("digite a distância a partir do ponto verde e Enter")
+            partes.append("digite a distância a partir do ponto verde e tecle Enter")
         if self.pontos:
             if self.fechado:
                 res = resultado_desenho(self.pontos, fechado=True)
@@ -2897,6 +3587,70 @@ class PainelDesenho2D(tk.Frame):
 
 
 EPSILON_ZOOM = 1e-6
+
+
+def _no_segmento(p: Ponto, a: Ponto, b: Ponto, tol: float = 1e-4) -> bool:
+    return distancia(p, ponto_no_segmento(p, a, b)) <= tol
+
+
+def _unitario(a: Ponto, b: Ponto) -> Ponto:
+    return unidade_direcao(a, b)
+
+
+def _andar(p: Ponto, direcao: Ponto, metros: float) -> Ponto:
+    return Ponto(p.x + direcao.x * metros, p.y + direcao.y * metros)
+
+
+def _area_com_sinal(pts) -> float:
+    """Positiva se os pontos giram no sentido anti-horário (Y para cima)."""
+    n = len(pts)
+    return sum(pts[i].x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * pts[i].y for i in range(n)) / 2
+
+
+def _portas_se_cruzam(p: Porta, q: Porta) -> bool:
+    """Os vãos das duas portas estão na mesma linha e se sobrepõem?"""
+    a, b = p.dobradica, p.batente
+    if not (_no_segmento(q.dobradica, a, b, 1e-4) or _no_segmento(q.batente, a, b, 1e-4)):
+        # Nenhuma ponta de q dentro do vão de p: só se p estiver dentro de q.
+        return _no_segmento(a, q.dobradica, q.batente, 1e-4) and _no_segmento(
+            b, q.dobradica, q.batente, 1e-4
+        )
+    u = _unitario(a, b)
+    lado = abs((q.dobradica.x - a.x) * -u.y + (q.dobradica.y - a.y) * u.x)
+    lado = max(lado, abs((q.batente.x - a.x) * -u.y + (q.batente.y - a.y) * u.x))
+    if lado > 1e-4:
+        return False  # outra linha, só encosta
+    tq = sorted(((q.dobradica.x - a.x) * u.x + (q.dobradica.y - a.y) * u.y,
+                 (q.batente.x - a.x) * u.x + (q.batente.y - a.y) * u.y))
+    return tq[1] > 1e-6 and tq[0] < p.largura_m - 1e-6
+
+
+def _cruzamento(a: Ponto, b: Ponto, c: Ponto, d: Ponto) -> tuple[float, float] | None:
+    """Onde a linha c→d toca a→b (inclusive nas pontas): (metros a partir de a, seno do ângulo).
+
+    None se não se tocam ou se são paralelas (uma continua a outra).
+    """
+    rx, ry = b.x - a.x, b.y - a.y
+    sx, sy = d.x - c.x, d.y - c.y
+    den = rx * sy - ry * sx
+    comp_r, comp_s = math.hypot(rx, ry), math.hypot(sx, sy)
+    if comp_r < 1e-9 or comp_s < 1e-9:
+        return None
+    seno = abs(den) / (comp_r * comp_s)
+    if seno < 0.02:
+        return None
+    qx, qy = c.x - a.x, c.y - a.y
+    t = (qx * sy - qy * sx) / den
+    u = (qx * ry - qy * rx) / den
+    folga_t, folga_u = 1e-6 / comp_r, 1e-6 / comp_s
+    if not (-folga_t <= t <= 1 + folga_t and -folga_u <= u <= 1 + folga_u):
+        return None
+    return t * comp_r, seno
+
+
+def _angulo_tela(cx: float, cy: float, x: float, y: float) -> float:
+    """Ângulo do Tk (graus, anti-horário, Y da tela para baixo)."""
+    return math.degrees(math.atan2(-(y - cy), x - cx))
 
 
 def _pares(pontos, *, fechado: bool):

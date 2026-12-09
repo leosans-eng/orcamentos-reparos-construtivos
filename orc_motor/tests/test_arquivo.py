@@ -11,6 +11,7 @@ from orc_motor.desenho import (
     Desenho,
     ErroOrccad,
     NomeComodo,
+    VERSAO_ARQUIVO,
     Ponto,
     gravar_orccad,
     ler_orccad,
@@ -30,7 +31,8 @@ def test_ida_e_volta_mantem_o_desenho():
         hall=Camada((Ponto(1, 1), Ponto(2, 1)), False),
         paredes=(Camada((Ponto(2, 0), Ponto(2, 3)), False),),
         nomes_comodos=(NomeComodo(Ponto(3, 1), "Cozinha"),),
-        espessura_paredes_m=0.12,
+        espessura_externa_m=0.12,
+        espessura_interna_m=0.12,
     )
     assert ler_orccad(gravar_orccad(desenho)) == desenho
 
@@ -38,7 +40,7 @@ def test_ida_e_volta_mantem_o_desenho():
 def test_grava_tipo_e_versao():
     dados = json.loads(gravar_orccad(Desenho()))
     assert dados["tipo"] == "orccad"
-    assert dados["versao"] == 1
+    assert dados["versao"] == VERSAO_ARQUIVO == 2
 
 
 def test_aceita_o_dicionario_do_painel():
@@ -52,7 +54,7 @@ def test_aceita_o_dicionario_do_painel():
         ("isto não é json", "danificado"),
         (json.dumps([1, 2]), "não é um desenho"),
         (_arquivo(tipo="outro"), "não é um desenho"),
-        (_arquivo(versao=2), "versão mais nova"),
+        (_arquivo(versao=3), "versão mais nova"),
         (_arquivo(versao=0), "inválida"),
         (_arquivo(versao="1"), "não informa a versão"),
         (_arquivo(versao=True), "não informa a versão"),

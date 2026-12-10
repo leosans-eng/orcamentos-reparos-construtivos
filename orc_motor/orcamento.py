@@ -69,6 +69,7 @@ class Linha:
     preco_unitario: Decimal
     total: Decimal
     tem_preco: bool = True
+    propria: bool = False  # composição própria, não SINAPI
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,276 @@
+{
+ "versao": 5,
+ "condominio": {
+  "nome": "Condomínio 3",
+  "municipio": "",
+  "uf": "SP"
+ },
+ "dados_iniciais": {
+  "bdi_percent": "30,62",
+  "medidas": {
+   "qtd_blocos": "10",
+   "qtd_pavimentos": "10",
+   "qtd_aptos_por_pavimento": "10",
+   "area_construida_m2": "10",
+   "qtd_aguas_telhado": "10",
+   "perimetro_beiral_m": "10",
+   "perimetro_paredes_externas_bloco_m": "10",
+   "perimetro_platibanda_bloco_m": "10",
+   "perimetro_hall_parede_pav_m": "10",
+   "perimetro_hall_rodape_pav_m": "10",
+   "area_laje_hall_pav_m2": "10",
+   "area_piso_hall_pav_m2": "10",
+   "pe_direito_m": "2,60",
+   "altura_platibanda_m": "1,00",
+   "caixas_inspecao_bloco": "10",
+   "caixas_gordura_bloco": "10"
+  },
+  "percentuais": {
+   "troca_revestimento_fachada": "",
+   "troca_revestimento_paredes_hall": "",
+   "troca_revestimento_tetos_hall": "",
+   "troca_pisos_hall": "",
+   "troca_rodape_hall": "",
+   "troca_estrutura_cobertura": "",
+   "instalacao_tabeira_beiral": "",
+   "troca_telhas_cobertura": "",
+   "troca_rufos_pingadeira": "",
+   "pintura_fachada": "100",
+   "pintura_paredes_hall": "",
+   "pintura_teto_hall": "",
+   "troca_tampas_inspecao": "",
+   "troca_tampas_gordura": "",
+   "troca_calcadas": ""
+  },
+  "tipo_estrutura": "",
+  "tipo_cobertura": ""
+ },
+ "esquadrias": [
+  {
+   "id": "j1",
+   "rotulo": "J1 (sala)",
+   "sem_perimetro": false,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "j2",
+   "rotulo": "J2 (dormitórios)",
+   "sem_perimetro": false,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "j3",
+   "rotulo": "J3 (banheiro)",
+   "sem_perimetro": false,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "j4",
+   "rotulo": "J4 (cozinha)",
+   "sem_perimetro": false,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "j5",
+   "rotulo": "J5",
+   "sem_perimetro": false,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "j_hall_1",
+   "rotulo": "J. Hall 1",
+   "sem_perimetro": false,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "j_hall_2",
+   "rotulo": "J. Hall 2",
+   "sem_perimetro": false,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "cobogo_1",
+   "rotulo": "Cobogó 1",
+   "sem_perimetro": false,
+   "cobogo": true,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "cobogo_2",
+   "rotulo": "Cobogó 2",
+   "sem_perimetro": false,
+   "cobogo": true,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  },
+  {
+   "id": "porta_hall",
+   "rotulo": "Porta do hall",
+   "sem_perimetro": true,
+   "cobogo": false,
+   "dim_x": "1,20",
+   "dim_y": "1,00",
+   "h_peitoril": "1,10",
+   "qtd_por_pav": "4,00"
+  }
+ ],
+ "anomalias_orcamento": [
+  {
+   "id": "ffea5d8c-35d1-4259-bad5-855ccd9762a8",
+   "nome": "Umidade em frisos da fachada",
+   "reparo_id": "216f8bbe-4011-4182-9f40-e35b0ad48b56",
+   "reparo_nome": "Impermeabilização nos frisos",
+   "percentual": "100"
+  },
+  {
+   "id": "fe4413b7-8621-4f47-8a9c-328e9895f58e",
+   "nome": "Falta de calhas e faixa de umidade",
+   "reparo_id": "8e02afe7-2779-443a-b67a-c389063ae604",
+   "reparo_nome": "Calha e faixa impermeável",
+   "percentual": "100"
+  },
+  {
+   "id": "134b6ca9-e0e3-42e6-be90-1f8724dcbd68",
+   "nome": "Falha de peitoris/pingadeiras das janelas",
+   "reparo_id": "735561c0-5342-4b6f-b92e-898dc8020e20",
+   "reparo_nome": "Troca de peitoris",
+   "percentual": "100"
+  },
+  {
+   "id": "2c1e377e-5e74-45ce-bc0f-a4e64e9375c1",
+   "nome": "Falta de peitoris/pingadeiras nas janelas",
+   "reparo_id": "89a63161-449a-41fb-a78d-875a4ed5fa73",
+   "reparo_nome": "Instalação de pingadeira",
+   "percentual": "100"
+  },
+  {
+   "id": "eef6a6d5-d07d-45a2-80cd-d238a8dca57b",
+   "nome": "Infiltração pelas esquadrias",
+   "reparo_id": "2af42f44-fd84-473e-9b1e-c562624c31b5",
+   "reparo_nome": "Reinstalação das janelas e vedação",
+   "percentual": "100"
+  },
+  {
+   "id": "0a60704c-0275-46b5-b8ef-e13af2a4e08f",
+   "nome": "Janelas não estanques",
+   "reparo_id": "6c8abf4f-9386-434b-98e4-57ef74e89bf1",
+   "reparo_nome": "Veneziana",
+   "percentual": "100"
+  },
+  {
+   "id": "4b78ea86-f014-4be7-a71d-9c1fa078ae32",
+   "nome": "Infiltração pelos cobogós",
+   "reparo_id": "65f89c49-f0e7-4449-8d36-49958edda1ae",
+   "reparo_nome": "Instalação de janelas",
+   "percentual": "100"
+  },
+  {
+   "id": "e61dec39-10b7-4533-8309-04fa06d531a4",
+   "nome": "Fissuras/trincas saindo de esquadrias",
+   "reparo_id": "0d905d5e-8712-42c7-957a-496e99d61cde",
+   "reparo_nome": "Fissuras e vergas (alvenaria)",
+   "percentual": "100"
+  },
+  {
+   "id": "abbf4e65-50c0-47c6-a1d9-2b9c7cada2f3",
+   "nome": "Fissuras/trincas em paredes de fachadas",
+   "reparo_id": "824571a1-425e-4713-b30b-0653699c5f0e",
+   "reparo_nome": "Tratamento em alvenaria",
+   "percentual": "100"
+  },
+  {
+   "id": "468f8556-2ba4-460b-bd64-1c231ae8c1aa",
+   "nome": "Falta de junta de dilatação",
+   "reparo_id": "9b93ab77-1065-4419-a294-39369125cadd",
+   "reparo_nome": "Juntas de movimentação",
+   "percentual": "100"
+  },
+  {
+   "id": "cfe915e1-aa18-49c9-ac50-002083a4a675",
+   "nome": "Falha no revestimento argamassado",
+   "reparo_id": "bf75b0f7-cd00-4bcf-ab9f-b7d5f5599e8b",
+   "reparo_nome": "Substituição do reboco externo",
+   "percentual": "100"
+  },
+  {
+   "id": "e0d27886-e585-4a5f-b78c-81a2fe401187",
+   "nome": "Concreção ferruginosa",
+   "reparo_id": "544ea976-656e-4f3c-b5f2-e8d6624d2ddd",
+   "reparo_nome": "Tratamento da concreção ferruginosa",
+   "percentual": "100"
+  },
+  {
+   "id": "3bfba97a-6fdb-487d-944d-bcb41b04e787",
+   "nome": "Falhas na prumada do sistema hidrossanitário",
+   "reparo_id": "dd31edde-a685-40a5-8847-73e70a81b7f6",
+   "reparo_nome": "Reparos na prumada",
+   "percentual": "100"
+  },
+  {
+   "id": "5001f821-61df-4bae-8bd9-8b1fa536f235",
+   "nome": "Umidade ascendente",
+   "reparo_id": "d4e9b56e-437d-413e-b568-32e6dd2d6f70",
+   "reparo_nome": "Impermeabilização das bases",
+   "percentual": "100"
+  },
+  {
+   "id": "89f854c6-344e-44ee-a55d-51e3134974c9",
+   "nome": "Armaduras expostas",
+   "reparo_id": "d1bd2409-5795-48e5-8f6f-1089bc8e3621",
+   "reparo_nome": "Tratamento por ponto",
+   "percentual": "100"
+  },
+  {
+   "id": "dbbb088f-d45e-44e9-b0af-238affaa4d3e",
+   "nome": "Infiltração pela laje exposta",
+   "reparo_id": "478708e7-249f-4ea7-988c-58f1b84283b7",
+   "reparo_nome": "Impermeabilização na área dos halls",
+   "percentual": "100"
+  },
+  {
+   "id": "3da4be89-c207-4073-b487-f182ebc35119",
+   "nome": "Destelhamento",
+   "reparo_id": "78210e53-e334-4a73-9b38-bfddd9783e6a",
+   "reparo_nome": "Revisão e amarração (telha cerâmica)",
+   "percentual": "100"
+  }
+ ],
+ "considerar_servicos_preliminares": true,
+ "considerar_pintura": true,
+ "duas_demaos_fundo_selador": true,
+ "considerar_destinacao_entulho": true,
+ "considerar_limpeza_geral": true
+}

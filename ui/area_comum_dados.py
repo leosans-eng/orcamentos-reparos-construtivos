@@ -17,7 +17,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import messagebox, ttk
 
-from core.area_comum import (
+from orc_motor.comum.condominio import (
     CHAVES_MEDIDA_CONDOMINIO,
     CHAVES_MEDIDA_ESTRUTURA,
     CHAVES_MEDIDA_SO_RESIDENCIAL,
@@ -38,7 +38,7 @@ from core.area_comum import (
     quantitativos_da_estrutura,
     quantitativos_do_condominio,
 )
-from core.area_comum_calculos import numero
+from orc_motor.comum.calculos import numero
 from orc_motor.desenho.geometria import dict_para_camadas, resultado_desenho
 from ui.desenho_2d import CHAVES_MEDIDA_ORCCAD, PreviaDesenho2D, VistaIsometricaBloco
 from ui.icones import criar_botao_ttk_com_icone, criar_icone_svg

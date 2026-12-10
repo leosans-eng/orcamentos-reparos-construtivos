@@ -1,0 +1,575 @@
+{
+ "versao": 6,
+ "condominio": {
+  "nome": "Condomínio 5",
+  "municipio": "",
+  "uf": "SP"
+ },
+ "dados_iniciais": {
+  "bdi_percent": "30,62",
+  "medidas": {
+   "caixas_inspecao_bloco": "",
+   "caixas_gordura_bloco": ""
+  },
+  "percentuais": {
+   "troca_tampas_inspecao": "",
+   "troca_tampas_gordura": "",
+   "troca_calcadas": ""
+  }
+ },
+ "estruturas": [
+  {
+   "id": "c5ded30a-5a40-4e64-806c-c36c88522ede",
+   "nome": "Bloco padrão",
+   "tipo": "residencial",
+   "quantidade": "12",
+   "tipo_estrutura": "Alvenaria Convencional",
+   "tipo_cobertura": "",
+   "medidas": {
+    "qtd_pavimentos": "4",
+    "qtd_aptos_por_pavimento": "4",
+    "area_construida_m2": "206,66",
+    "qtd_aguas_telhado": "4",
+    "perimetro_beiral_m": "82,9",
+    "perimetro_paredes_externas_bloco_m": "82,9",
+    "perimetro_platibanda_bloco_m": "82,9",
+    "perimetro_hall_parede_pav_m": "20",
+    "perimetro_hall_rodape_pav_m": "20",
+    "area_laje_hall_pav_m2": "21",
+    "area_piso_hall_pav_m2": "21",
+    "pe_direito_m": "2,6",
+    "altura_platibanda_m": "1"
+   },
+   "percentuais": {
+    "troca_revestimento_fachada": "100",
+    "troca_revestimento_paredes_hall": "100",
+    "troca_revestimento_tetos_hall": "",
+    "troca_pisos_hall": "",
+    "troca_rodape_hall": "",
+    "troca_estrutura_cobertura": "",
+    "instalacao_tabeira_beiral": "",
+    "troca_telhas_cobertura": "100",
+    "troca_rufos_pingadeira": "",
+    "pintura_fachada": "80",
+    "pintura_paredes_hall": "100",
+    "pintura_teto_hall": ""
+   },
+   "esquadrias": [
+    {
+     "id": "j1",
+     "rotulo": "J1 (sala)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "1,20",
+     "dim_y": "1,00",
+     "h_peitoril": "1,00",
+     "qtd_por_pav": "4,00"
+    },
+    {
+     "id": "j2",
+     "rotulo": "J2 (dormitórios)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j3",
+     "rotulo": "J3 (banheiro)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j4",
+     "rotulo": "J4 (cozinha)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j5",
+     "rotulo": "J5",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j_hall_1",
+     "rotulo": "J. Hall 1",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j_hall_2",
+     "rotulo": "J. Hall 2",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "cobogo_1",
+     "rotulo": "Cobogó 1",
+     "sem_perimetro": false,
+     "cobogo": true,
+     "dim_x": "2,00",
+     "dim_y": "2,00",
+     "h_peitoril": "2,00",
+     "qtd_por_pav": "1,00"
+    },
+    {
+     "id": "cobogo_2",
+     "rotulo": "Cobogó 2",
+     "sem_perimetro": false,
+     "cobogo": true,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "porta_hall",
+     "rotulo": "Porta do hall",
+     "sem_perimetro": true,
+     "cobogo": false,
+     "dim_x": "2,00",
+     "dim_y": "2,00",
+     "h_peitoril": "2,00",
+     "qtd_por_pav": "2,00"
+    }
+   ]
+  },
+  {
+   "id": "bloco-adaptado",
+   "nome": "Bloco adaptado",
+   "tipo": "residencial",
+   "quantidade": "3",
+   "tipo_estrutura": "Alvenaria Convencional",
+   "tipo_cobertura": "",
+   "medidas": {
+    "qtd_pavimentos": "3",
+    "qtd_aptos_por_pavimento": "4",
+    "area_construida_m2": "206,66",
+    "qtd_aguas_telhado": "4",
+    "perimetro_beiral_m": "82,9",
+    "perimetro_paredes_externas_bloco_m": "82,9",
+    "perimetro_platibanda_bloco_m": "82,9",
+    "perimetro_hall_parede_pav_m": "20",
+    "perimetro_hall_rodape_pav_m": "20",
+    "area_laje_hall_pav_m2": "21",
+    "area_piso_hall_pav_m2": "21",
+    "pe_direito_m": "2,6",
+    "altura_platibanda_m": "1"
+   },
+   "percentuais": {
+    "troca_revestimento_fachada": "",
+    "troca_revestimento_paredes_hall": "",
+    "troca_revestimento_tetos_hall": "",
+    "troca_pisos_hall": "",
+    "troca_rodape_hall": "",
+    "troca_estrutura_cobertura": "",
+    "instalacao_tabeira_beiral": "",
+    "troca_telhas_cobertura": "",
+    "troca_rufos_pingadeira": "",
+    "pintura_fachada": "",
+    "pintura_paredes_hall": "",
+    "pintura_teto_hall": ""
+   },
+   "esquadrias": [
+    {
+     "id": "j1",
+     "rotulo": "J1 (sala)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "1,20",
+     "dim_y": "1,00",
+     "h_peitoril": "1,00",
+     "qtd_por_pav": "4,00"
+    },
+    {
+     "id": "j2",
+     "rotulo": "J2 (dormitórios)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j3",
+     "rotulo": "J3 (banheiro)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j4",
+     "rotulo": "J4 (cozinha)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j5",
+     "rotulo": "J5",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j_hall_1",
+     "rotulo": "J. Hall 1",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j_hall_2",
+     "rotulo": "J. Hall 2",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "cobogo_1",
+     "rotulo": "Cobogó 1",
+     "sem_perimetro": false,
+     "cobogo": true,
+     "dim_x": "2,00",
+     "dim_y": "2,00",
+     "h_peitoril": "2,00",
+     "qtd_por_pav": "1,00"
+    },
+    {
+     "id": "cobogo_2",
+     "rotulo": "Cobogó 2",
+     "sem_perimetro": false,
+     "cobogo": true,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "porta_hall",
+     "rotulo": "Porta do hall",
+     "sem_perimetro": true,
+     "cobogo": false,
+     "dim_x": "2,00",
+     "dim_y": "2,00",
+     "h_peitoril": "2,00",
+     "qtd_por_pav": "2,00"
+    }
+   ]
+  },
+  {
+   "id": "salao",
+   "nome": "Salão de festas",
+   "tipo": "outra",
+   "quantidade": "1",
+   "tipo_estrutura": "",
+   "tipo_cobertura": "",
+   "medidas": {
+    "qtd_pavimentos": "1",
+    "qtd_aptos_por_pavimento": "",
+    "area_construida_m2": "80",
+    "qtd_aguas_telhado": "",
+    "perimetro_beiral_m": "",
+    "perimetro_paredes_externas_bloco_m": "36",
+    "perimetro_platibanda_bloco_m": "36",
+    "perimetro_hall_parede_pav_m": "",
+    "perimetro_hall_rodape_pav_m": "",
+    "area_laje_hall_pav_m2": "",
+    "area_piso_hall_pav_m2": "",
+    "pe_direito_m": "3",
+    "altura_platibanda_m": "1,00"
+   },
+   "percentuais": {
+    "troca_revestimento_fachada": "",
+    "troca_revestimento_paredes_hall": "",
+    "troca_revestimento_tetos_hall": "",
+    "troca_pisos_hall": "",
+    "troca_rodape_hall": "",
+    "troca_estrutura_cobertura": "",
+    "troca_telhas_cobertura": "",
+    "troca_rufos_pingadeira": "",
+    "pintura_fachada": "100",
+    "pintura_paredes_hall": "",
+    "pintura_teto_hall": ""
+   },
+   "esquadrias": [
+    {
+     "id": "j1",
+     "rotulo": "J1 (sala)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "1,20",
+     "dim_y": "1,00",
+     "h_peitoril": "",
+     "qtd_por_pav": "4"
+    },
+    {
+     "id": "j2",
+     "rotulo": "J2 (dormitórios)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j3",
+     "rotulo": "J3 (banheiro)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j4",
+     "rotulo": "J4 (cozinha)",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j5",
+     "rotulo": "J5",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j_hall_1",
+     "rotulo": "J. Hall 1",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "j_hall_2",
+     "rotulo": "J. Hall 2",
+     "sem_perimetro": false,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "cobogo_1",
+     "rotulo": "Cobogó 1",
+     "sem_perimetro": false,
+     "cobogo": true,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "cobogo_2",
+     "rotulo": "Cobogó 2",
+     "sem_perimetro": false,
+     "cobogo": true,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    },
+    {
+     "id": "porta_hall",
+     "rotulo": "Porta do hall",
+     "sem_perimetro": true,
+     "cobogo": false,
+     "dim_x": "",
+     "dim_y": "",
+     "h_peitoril": "",
+     "qtd_por_pav": ""
+    }
+   ]
+  }
+ ],
+ "anomalias_orcamento": [
+  {
+   "id": "37c2da52-9c03-4255-bd82-5896452a94f1",
+   "nome": "Umidade em frisos da fachada",
+   "reparo_id": "216f8bbe-4011-4182-9f40-e35b0ad48b56",
+   "reparo_nome": "Impermeabilização nos frisos",
+   "percentual": "100",
+   "local": "salao"
+  },
+  {
+   "id": "fd03962f-ba71-4b0d-8111-32da959f2756",
+   "nome": "Infiltração pelas esquadrias",
+   "reparo_id": "2af42f44-fd84-473e-9b1e-c562624c31b5",
+   "reparo_nome": "Reinstalação das janelas e vedação",
+   "percentual": "100"
+  },
+  {
+   "id": "aa8f72b3-5a27-4ded-8f91-9b1f1eaa36a6",
+   "nome": "Janelas não estanques",
+   "reparo_id": "147b142d-f7fa-450b-958d-e18b241025e8",
+   "reparo_nome": "Vidro",
+   "percentual": "100"
+  },
+  {
+   "id": "ae8ab7d3-a098-43b3-9c12-ff23d4d8f289",
+   "nome": "Infiltração pelos cobogós",
+   "reparo_id": "65f89c49-f0e7-4449-8d36-49958edda1ae",
+   "reparo_nome": "Instalação de janelas",
+   "percentual": "100",
+   "local": "condominio"
+  },
+  {
+   "id": "15d87df8-8d96-441e-bb0c-9ff4bbcd4f74",
+   "nome": "Falta de peitoris/pingadeiras nas janelas",
+   "reparo_id": "89a63161-449a-41fb-a78d-875a4ed5fa73",
+   "reparo_nome": "Instalação de pingadeira",
+   "percentual": "100",
+   "local": "bloco-adaptado"
+  },
+  {
+   "id": "bdddbbc9-cc34-42da-8e0f-1a58f27e05cf",
+   "nome": "Fissuras/trincas saindo de esquadrias",
+   "reparo_id": "0d905d5e-8712-42c7-957a-496e99d61cde",
+   "reparo_nome": "Fissuras e vergas (alvenaria)",
+   "percentual": "100",
+   "variaveis": [
+    {
+     "pergunta": "Quantos metros de fissuras/trincas partindo de esquadrias?",
+     "valor": "55"
+    }
+   ]
+  },
+  {
+   "id": "c40f4873-1e71-439b-a1da-609f89c8177e",
+   "nome": "Falta de calhas e faixa de umidade",
+   "reparo_id": "8e02afe7-2779-443a-b67a-c389063ae604",
+   "reparo_nome": "Calha e faixa impermeável",
+   "percentual": "100"
+  },
+  {
+   "id": "1621b6d0-f91d-4733-9e44-764d2f765927",
+   "nome": "Falta de junta de dilatação",
+   "reparo_id": "9b93ab77-1065-4419-a294-39369125cadd",
+   "reparo_nome": "Juntas de movimentação",
+   "percentual": "100",
+   "variaveis": [
+    {
+     "pergunta": "Quantos metros de rasgo em fachadas?",
+     "valor": "0"
+    },
+    {
+     "pergunta": "Quantos metros de tratamento nas juntas?",
+     "valor": "50"
+    }
+   ]
+  },
+  {
+   "id": "6d50a968-8b93-480d-b8a1-2e62f67bfadc",
+   "nome": "Falha no revestimento argamassado",
+   "reparo_id": "40459ea5-a250-4f35-ad68-8eef39aaf305",
+   "reparo_nome": "Substituição do reboco total",
+   "percentual": "100"
+  },
+  {
+   "id": "e0463d09-917d-472b-bb24-76b4663c32ec",
+   "nome": "Falhas na prumada do sistema hidrossanitário",
+   "reparo_id": "dd31edde-a685-40a5-8847-73e70a81b7f6",
+   "reparo_nome": "Reparos na prumada",
+   "percentual": "100"
+  },
+  {
+   "id": "49145f24-4b1d-46ed-8822-b8d9290c1f3d",
+   "nome": "Umidade ascendente",
+   "reparo_id": "d4e9b56e-437d-413e-b568-32e6dd2d6f70",
+   "reparo_nome": "Impermeabilização das bases",
+   "percentual": "100"
+  },
+  {
+   "id": "4fceec37-8c7b-4d1d-b992-959d0b3ad67a",
+   "nome": "Armaduras expostas",
+   "reparo_id": "d1bd2409-5795-48e5-8f6f-1089bc8e3621",
+   "reparo_nome": "Tratamento por ponto",
+   "percentual": "100",
+   "variaveis": [
+    {
+     "pergunta": "Quantos pontos a serem tratados?",
+     "valor": "7"
+    }
+   ]
+  },
+  {
+   "id": "7a109d4c-3c95-4e00-844e-674dcb3557bf",
+   "nome": "Destelhamento",
+   "reparo_id": "78210e53-e334-4a73-9b38-bfddd9783e6a",
+   "reparo_nome": "Revisão e amarração (telha cerâmica)",
+   "percentual": "100"
+  },
+  {
+   "id": "x",
+   "nome": "Umidade em frisos da fachada",
+   "reparo_id": "216f8bbe-4011-4182-9f40-e35b0ad48b56",
+   "reparo_nome": "Impermeabilização nos frisos",
+   "percentual": "60",
+   "local": "salao"
+  }
+ ],
+ "considerar_servicos_preliminares": true,
+ "considerar_pintura": true,
+ "duas_demaos_fundo_selador": true,
+ "considerar_destinacao_entulho": true,
+ "considerar_limpeza_geral": true,
+ "percentuais_manuais": [
+  [
+   "c5ded30a-5a40-4e64-806c-c36c88522ede",
+   "pintura_fachada"
+  ]
+ ]
+}

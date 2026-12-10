@@ -22,28 +22,35 @@ BDI_PADRAO = 30.62
 CASAS_QUANTIDADE = 4
 
 
+def _decimal(valor, casas: int = 10) -> Decimal:
+    if not isinstance(valor, Decimal):
+        valor = Decimal(f"{float(valor or 0):.10f}")
+    return valor.quantize(Decimal(1).scaleb(-casas), rounding=ROUND_HALF_UP)
+
+
 def arredondar(valor, casas: int = 2) -> float:
     """Arredondamento comercial (0,005 sobe), como na calculadora e no Excel.
 
     O round() do Python arredonda 2,675 para 2,67 (por causa da representação
     binária e do "arredondamento do banqueiro"); aqui ele vira 2,68.
     """
-    texto = f"{float(valor or 0):.10f}"
-    return float(Decimal(texto).quantize(Decimal(1).scaleb(-casas), rounding=ROUND_HALF_UP))
+    return float(_decimal(valor, casas))
 
 
 def valor_linha(preco_unitario, quantidade, casas_quantidade: int = CASAS_QUANTIDADE) -> float:
-    """Total de uma linha: preço (2 casas) × quantidade (como aparece), em 2 casas."""
-    return arredondar(
-        arredondar(preco_unitario, 2) * arredondar(quantidade, casas_quantidade), 2
-    )
+    """Total de uma linha: preço (2 casas) × quantidade (como aparece), em 2 casas.
+
+    A multiplicação é em Decimal: em float, 360,51 × 19.714,5 dá um pouco menos
+    que 7.107.274,395 e perdia um centavo.
+    """
+    return arredondar(_decimal(preco_unitario, 2) * _decimal(quantidade, casas_quantidade), 2)
 
 
 def totais_com_bdi(total_sem_bdi, bdi_percent) -> tuple[float, float, float]:
     """(total sem BDI, valor do BDI, total final), com o BDI sobre o total."""
-    sem_bdi = arredondar(total_sem_bdi, 2)
-    valor_bdi = arredondar(sem_bdi * float(bdi_percent or 0) / 100, 2)
-    return sem_bdi, valor_bdi, arredondar(sem_bdi + valor_bdi, 2)
+    sem_bdi = _decimal(total_sem_bdi, 2)
+    valor_bdi = _decimal(sem_bdi * _decimal(bdi_percent) / 100, 2)
+    return float(sem_bdi), float(valor_bdi), float(sem_bdi + valor_bdi)
 
 
 def _novo_id():

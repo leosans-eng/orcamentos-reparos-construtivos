@@ -16,7 +16,11 @@ import os
 from pathlib import Path
 
 from app_paths import area_comum_autosave_path, area_comum_rascunhos_dir
-from core.area_comum import VERSAO_RASCUNHO, normalizar_rascunho, rascunho_para_salvar
+from orc_motor.comum.condominio import (
+    VERSAO_RASCUNHO,
+    normalizar_rascunho,
+    rascunho_para_salvar,
+)
 from core.api_exceptions import ApiError, ConflitoVersaoError
 
 

@@ -248,9 +248,7 @@ orcamentos-reparos-construtivos/
 │   ├── sinapi_api.py               # Cliente do servidor da SINAPI (preços, lote, histórico, insumos)
 │   ├── sinapi_remota.py            # SINAPI pelo servidor, com a base local como reserva
 │   ├── texto_busca.py              # Comparação de textos sem acentos para filtros
-│   ├── area_comum.py               # Modelo do rascunho da Área Comum
-│   ├── area_comum_anomalias.py     # Catálogo de anomalias da Área Comum
-│   ├── area_comum_calculos.py      # Quantitativos da Área Comum
+│   ├── area_comum_anomalias.py     # Leitura e gravação do catálogo da Área Comum
 │   ├── area_comum_orcamento.py     # Orçamento da Área Comum (anomalias e etapas padrão)
 │   ├── area_comum_storage.py       # Rascunhos e salvamento automático
 │   ├── orccad_storage.py           # Abre e grava arquivos .orccad no disco
@@ -268,6 +266,13 @@ orcamentos-reparos-construtivos/
 │   ├── numeros.py                  # Decimal e o único arredondamento (2 casas, metade para cima)
 │   ├── orcamento.py                # Preços, parâmetros, linhas, seções e totais
 │   ├── privativa.py                # Orçamento da Área Privativa e títulos da planilha
+│   ├── comum/                      # Área Comum
+│   │   ├── calculos.py             # Dos números digitados aos quantitativos
+│   │   ├── condominio.py           # Estruturas, locais e formato do rascunho
+│   │   ├── anomalias.py            # Catálogo, fórmulas e quantidades
+│   │   ├── percentuais.py          # Percentuais da aba 1 que saem das anomalias
+│   │   ├── montagem.py             # Seções e serviços do orçamento, ainda sem preço
+│   │   └── orcamento.py            # orcar_condominio e leitura do rascunho
 │   ├── comodos.py                  # Lista fixa de cômodos e nomes do Idebras
 │   ├── desenho/
 │   │   ├── geometria.py            # Geometria e snap do ORCCAD

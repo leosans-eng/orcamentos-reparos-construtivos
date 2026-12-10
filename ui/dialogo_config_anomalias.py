@@ -7,8 +7,8 @@ from copy import deepcopy
 from tkinter import messagebox, ttk
 
 from core import catalogos_anomalias_storage as catalogos
-from core.app_state import NOMES_GRUPOS_REPARO
 from core.catalogos_anomalias_storage import CatalogoAnomaliasError
+from core.secoes_privativa import grupo_do_titulo, titulo_do_grupo, titulos_padrao
 from core.vicios_storage import (
     COMODOS_AREA_PRIVATIVA,
     ROTULOS_TIPO_CALCULO,
@@ -288,12 +288,15 @@ class DialogoConfigAnomalias(tk.Toplevel):
             row=0, column=1, sticky="ew", pady=3
         )
 
-        tk.Label(direita, text="Grupo de reparo:", bg=fundo, fg=cores.texto).grid(
-            row=1, column=0, sticky="nw", pady=3
+        tk.Label(direita, text="Título no orçamento:", bg=fundo, fg=cores.texto).grid(
+            row=1, column=0, sticky="w", pady=3, padx=(0, 8)
         )
-        grupos = sorted(set(NOMES_GRUPOS_REPARO.keys()) | {"repintura"})
         self.var_grupo = tk.StringVar()
-        self.combo_grupo = ttk.Combobox(direita, textvariable=self.var_grupo, values=grupos)
+        self.combo_grupo = ttk.Combobox(
+            direita,
+            textvariable=self.var_grupo,
+            postcommand=lambda: self.combo_grupo.configure(values=self._titulos()),
+        )
         self.combo_grupo.grid(row=1, column=1, sticky="ew", pady=3)
         self.combo_grupo.bind("<<ComboboxSelected>>", lambda _e: self._aplicar_formulario())
         self.combo_grupo.bind("<FocusOut>", lambda _e: self._aplicar_formulario())
@@ -382,7 +385,7 @@ class DialogoConfigAnomalias(tk.Toplevel):
         ).pack(side="right", padx=(6, 0))
         criar_botao_ttk_com_icone(
             rodape,
-            texto="Salvar no JSON",
+            texto="Salvar",
             nome_icone="save-outline",
             command=self._salvar,
             estilo=estilos.salvar,
@@ -397,6 +400,13 @@ class DialogoConfigAnomalias(tk.Toplevel):
 
     def _anomalias(self) -> dict:
         return self._dados.setdefault("anomalias", {})
+
+    def _titulos(self) -> list[str]:
+        """Títulos padrão mais os que já foram digitados em outras anomalias."""
+        titulos = set(titulos_padrao())
+        for nome, dados in self._anomalias().items():
+            titulos.add(titulo_do_grupo(dados.get("grupo_reparo") or nome))
+        return sorted(titulos, key=str.casefold)
 
     def _popular_lista(self, selecionar: str | None = None):
         self.lista.delete(0, "end")
@@ -430,7 +440,7 @@ class DialogoConfigAnomalias(tk.Toplevel):
         try:
             self._nome_atual = nome
             self.var_nome.set(nome)
-            self.var_grupo.set(str(dados.get("grupo_reparo", "")))
+            self.var_grupo.set(titulo_do_grupo(dados.get("grupo_reparo") or nome))
             self._definir_comodos_permitidos(dados.get("comodos_permitidos"))
             self._redesenhar_etapas(dados.get("etapas") or [])
         finally:
@@ -477,7 +487,9 @@ class DialogoConfigAnomalias(tk.Toplevel):
             return
         if not self._nome_atual or self._nome_atual not in self._anomalias():
             return
-        self._anomalias()[self._nome_atual]["grupo_reparo"] = self.var_grupo.get().strip()
+        self._anomalias()[self._nome_atual]["grupo_reparo"] = (
+            grupo_do_titulo(self.var_grupo.get()) or self._nome_atual
+        )
         self._anomalias()[self._nome_atual]["comodos_permitidos"] = self._comodos_marcados()
 
     def _nova(self):

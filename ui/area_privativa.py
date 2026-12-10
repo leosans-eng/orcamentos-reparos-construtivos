@@ -9,7 +9,7 @@ from datetime import datetime
 import pandas as pd
 
 from app_paths import asset_path
-from core.app_state import ALTURA_TREE_MIN, NOMES_GRUPOS_REPARO
+from core.app_state import ALTURA_TREE_MIN
 from core.idebras_client import (
     IdebrasClient,
     IdebrasError,
@@ -21,6 +21,7 @@ from core.idebras_client import (
 )
 from core.municipios_br import resolver_uf_conjunto
 from core.orcamento_customizado import arredondar, totais_com_bdi, valor_linha
+from core.secoes_privativa import grupo_do_titulo, organizar_secoes
 from core.sinapi_busca import obter_item_sinapi
 from core.ui_prefs import definir_pref, obter_pref
 from core.vicios_storage import COMODOS_AREA_PRIVATIVA, comodos_permitidos_anomalia, nomes_anomalias
@@ -1267,7 +1268,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
                 if estrito:
                     raise ValueError(f"Anomalia não encontrada no cadastro: {nome_anomalia}")
                 continue
-            grupo_reparo = dados_anomalia.get("grupo_reparo", nome_anomalia)
+            grupo_reparo = grupo_do_titulo(dados_anomalia.get("grupo_reparo")) or nome_anomalia
             for comodo in item["comodos"]:
                 try:
                     medidas = medidas_do_comodo(comodo, estrito=estrito)
@@ -1369,20 +1370,6 @@ def criar_area_privativa(parent, ctx, on_voltar):
     # ------------------- #
     # ORDEM DO ORÇAMENTO  #
     # ------------------- #
-    def definir_ordem(anomalia):
-        nome = normalizar_texto(anomalia)
-
-        if "ACOMPANHAMENTO" in nome:
-            return 1
-
-        if "PISOS" in nome or "AZULEJOS" in nome:
-            return 2
-
-        if "ENTULHO" in nome or "LIMPEZA" in nome:
-            return 4
-
-        return 3
-
     # ---------------------------- #
     # GERAR ORÇAMENTO              #
     # ---------------------------- #
@@ -1409,65 +1396,20 @@ def criar_area_privativa(parent, ctx, on_voltar):
                 mostrar_feedback(str(exc), "red")
             return
 
-        df = pd.DataFrame(linhas)
+        total_geral = sum(linha["Total s/ BDI"] for linha in linhas)
 
-        def ordem_grupo_planilha(grupo):
-            if grupo == "repintura":
-                return 2
-            return 0
-
-        df["Ordem_Execucao"] = df["Anomalia"].apply(definir_ordem)
-        df["Ordem_Grupo"]    = df["Grupo Planilha"].apply(ordem_grupo_planilha)
-
-        total_sem_repintura = df[df["Grupo Planilha"] != "repintura"]["Total s/ BDI"].sum()
-        total_repintura     = df[df["Grupo Planilha"] == "repintura"]["Total s/ BDI"].sum()
-
-        total_geral = total_sem_repintura + total_repintura
-
-        df = df.sort_values(["Ordem_Execucao", "Ordem_Grupo"])
-
+        colunas = ("Código SINAPI", "Descrição do item", "Unid.", "Qtd.",
+                   "Valor Unit.", "Total s/ BDI")
         linhas_final = []
-
-        # itera na ordem já definida pelo sort_values
-        for _, linha_df in df.iterrows():
-
-            anomalia     = linha_df["Anomalia"]
-            grupo        = linha_df["Grupo Planilha"]
-
-            # cabeçalho da seção — só insere quando encontra a primeira linha dela
-            secao_atual = ("repintura" if grupo == "repintura" else anomalia)
-
-            if not linhas_final or linhas_final[-1].get("_secao") != secao_atual:
-
-                if grupo == "repintura":
-                    titulo_secao   = "REPINTURA APÓS INTERVENÇÕES"
-                    subtotal_secao = df[df["Grupo Planilha"] == "repintura"]["Total s/ BDI"].sum()
-                else:
-                    titulo_secao   = NOMES_GRUPOS_REPARO.get(anomalia, anomalia).upper()
-                    subtotal_secao = df[
-                        (df["Anomalia"] == anomalia) &
-                        (df["Grupo Planilha"] != "repintura")
-                    ]["Total s/ BDI"].sum()
-
-                linhas_final.append({
-                    "_secao":            secao_atual,
-                    "Código SINAPI":     "",
-                    "Descrição do item": titulo_secao,
-                    "Unid.": "", "Qtd.": "", "Valor Unit.": "",
-                    "Total s/ BDI":      subtotal_secao
-                })
-
+        for titulo, subtotal, itens in organizar_secoes(linhas):
             linhas_final.append({
-                "_secao":            secao_atual,
-                "Código SINAPI":     linha_df["Código SINAPI"],
-                "Descrição do item": linha_df["Descrição do item"],
-                "Unid.":             linha_df["Unid."],
-                "Qtd.":              linha_df["Qtd."],
-                "Valor Unit.":       linha_df["Valor Unit."],
-                "Total s/ BDI":      linha_df["Total s/ BDI"]
+                "Código SINAPI": "", "Descrição do item": titulo,
+                "Unid.": "", "Qtd.": "", "Valor Unit.": "",
+                "Total s/ BDI": subtotal,
             })
+            linhas_final.extend({coluna: item[coluna] for coluna in colunas} for item in itens)
 
-        df = pd.DataFrame(linhas_final).drop(columns=["_secao"])
+        df = pd.DataFrame(linhas_final)
 
         df["Total s/ BDI"] = pd.to_numeric(df["Total s/ BDI"], errors="coerce").fillna(0)
 

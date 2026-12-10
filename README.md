@@ -266,6 +266,9 @@ orcamentos-reparos-construtivos/
 │   └── formatador_sinapi/          # Formatação dos modelos de exportação (1–4)
 ├── orc_motor/                      # As contas do ORC sem tela (também usadas pelo AV SI)
 │   ├── numeros.py                  # Decimal e o único arredondamento (2 casas, metade para cima)
+│   ├── orcamento.py                # Preços, parâmetros, linhas, seções e totais
+│   ├── privativa.py                # Orçamento da Área Privativa e títulos da planilha
+│   ├── comodos.py                  # Lista fixa de cômodos e nomes do Idebras
 │   ├── desenho/
 │   │   ├── geometria.py            # Geometria e snap do ORCCAD
 │   │   ├── edicao.py               # Seleção, mover, apagar e cotas do ORCCAD

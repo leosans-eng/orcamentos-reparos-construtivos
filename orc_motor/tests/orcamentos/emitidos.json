@@ -1,0 +1,1320 @@
+{
+ "catalogo": {
+  "anomalias": {
+   "Desplacamento de pisos cerâmicos em área seca": {
+    "grupo_reparo": "reparo_pisos_ceramicos",
+    "etapas": [
+     {
+      "codigo_sinapi": "97633",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "97632",
+      "unidade": "m",
+      "tipo_calculo": "perimetro",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "87247",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "88648",
+      "unidade": "m",
+      "tipo_calculo": "perimetro",
+      "coeficiente": 1.0
+     }
+    ]
+   },
+   "Desplacamento de pisos cerâmicos em área molhada": {
+    "grupo_reparo": "reparo_pisos_ceramicos",
+    "etapas": [
+     {
+      "codigo_sinapi": "97633",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "98554",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "87757",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "87247",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "1381",
+      "unidade": "KG",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 5.0
+     }
+    ]
+   },
+   "Desplacamento de azulejos": {
+    "grupo_reparo": "reparo_azulejos",
+    "etapas": [
+     {
+      "codigo_sinapi": "97633",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_cer",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "87275",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_cer",
+      "coeficiente": 1.0
+     }
+    ]
+   },
+   "Falta de DR": {
+    "grupo_reparo": "reparo_dr",
+    "etapas": [
+     {
+      "codigo_sinapi": "88264",
+      "unidade": "H",
+      "tipo_calculo": "fixo",
+      "coeficiente": 4.0
+     },
+     {
+      "codigo_sinapi": "39447",
+      "unidade": "Un",
+      "tipo_calculo": "fixo",
+      "coeficiente": 1.0
+     }
+    ]
+   },
+   "Infiltração pela esquadria": {
+    "grupo_reparo": "reparo_esquadrias",
+    "etapas": [
+     {
+      "codigo_sinapi": "88309",
+      "unidade": "H",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 4
+     },
+     {
+      "codigo_sinapi": "88316",
+      "unidade": "H",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 2
+     },
+     {
+      "codigo_sinapi": "98562",
+      "unidade": "m²",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1
+     },
+     {
+      "codigo_sinapi": "101965",
+      "unidade": "m",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1.2
+     },
+     {
+      "codigo_sinapi": "142",
+      "unidade": "un",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1
+     },
+     {
+      "codigo_sinapi": "88485",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_arg",
+      "coeficiente": 1.0,
+      "grupo_planilha": "repintura"
+     },
+     {
+      "codigo_sinapi": "104642",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_arg",
+      "coeficiente": 1.0,
+      "grupo_planilha": "repintura"
+     }
+    ]
+   },
+   "Trinca saindo da janela": {
+    "grupo_reparo": "reparo_trincas",
+    "etapas": [
+     {
+      "codigo_sinapi": "5318",
+      "unidade": "L",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 0.12
+     },
+     {
+      "codigo_sinapi": "88316",
+      "unidade": "H",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1.2
+     },
+     {
+      "codigo_sinapi": "97631",
+      "unidade": "m²",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1.2
+     },
+     {
+      "codigo_sinapi": "87777",
+      "unidade": "m²",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1.2
+     },
+     {
+      "codigo_sinapi": "34558",
+      "unidade": "m",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "157",
+      "unidade": "KG",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 0.35
+     },
+     {
+      "codigo_sinapi": "88309",
+      "unidade": "H",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1.2
+     },
+     {
+      "codigo_sinapi": "43465",
+      "unidade": "H",
+      "tipo_calculo": "por_comodo",
+      "coeficiente": 1.2
+     },
+     {
+      "codigo_sinapi": "88485",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_arg",
+      "coeficiente": 1.0,
+      "grupo_planilha": "repintura"
+     },
+     {
+      "codigo_sinapi": "104642",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_arg",
+      "coeficiente": 1.0,
+      "grupo_planilha": "repintura"
+     }
+    ]
+   },
+   "Pintura de parede": {
+    "grupo_reparo": "repintura",
+    "etapas": [
+     {
+      "codigo_sinapi": "88485",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_arg",
+      "coeficiente": 1.0,
+      "grupo_planilha": "repintura"
+     },
+     {
+      "codigo_sinapi": "104642",
+      "unidade": "m²",
+      "tipo_calculo": "area_rev_arg",
+      "coeficiente": 1.0,
+      "grupo_planilha": "repintura"
+     }
+    ]
+   },
+   "Caimento incorreto dos pisos": {
+    "grupo_reparo": "Caimento incorreto dos pisos",
+    "etapas": [
+     {
+      "codigo_sinapi": "97633",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "87757",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "98554",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     },
+     {
+      "codigo_sinapi": "87250",
+      "unidade": "m²",
+      "tipo_calculo": "area_piso",
+      "coeficiente": 1.0
+     }
+    ]
+   }
+  },
+  "itens_gerais": {
+   "acompanhamento_tecnico": {
+    "descricao": "Acompanhamento Técnico",
+    "tipo": "checkbox",
+    "etapas": [
+     {
+      "codigo_sinapi": "90778",
+      "unidade": "H",
+      "tipo_calculo": "fixo",
+      "coeficiente": 16
+     }
+    ]
+   },
+   "limpeza_geral": {
+    "descricao": "Destinação de entulho e limpeza geral",
+    "tipo": "automatico",
+    "etapas": [
+     {
+      "codigo_sinapi": "100981",
+      "unidade": "m³",
+      "tipo_calculo": "fixo",
+      "coeficiente": 15
+     },
+     {
+      "codigo_sinapi": "88316",
+      "unidade": "H",
+      "tipo_calculo": "fixo",
+      "coeficiente": 16
+     },
+     {
+      "codigo_sinapi": "99811",
+      "unidade": "m²",
+      "tipo_calculo": "fixo",
+      "coeficiente": 30
+     }
+    ]
+   }
+  }
+ },
+ "orcamentos": [
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "15.0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "15.49"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "147.58",
+    "97633": "25.57",
+    "97632": "2.92",
+    "87247": "73.09",
+    "88648": "9.16",
+    "100981": "10.25",
+    "88316": "23.85",
+    "99811": "0.68"
+   },
+   "total_emitido": "6979.93",
+   "total": "6979.89"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "10.0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "12.65"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "147.58",
+    "97633": "26.91",
+    "97632": "3.07",
+    "87247": "73.86",
+    "88648": "9.29",
+    "100981": "10.64",
+    "88316": "24.98",
+    "99811": "0.71"
+   },
+   "total_emitido": "6356.15",
+   "total": "6356.17"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "30.0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "37.95"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "20.0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Desplacamento de azulejos",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "152.87",
+    "97633": "28.42",
+    "97632": "3.26",
+    "87247": "59.45",
+    "88648": "7.69",
+    "87275": "76.18",
+    "100981": "10.60",
+    "88316": "26.14",
+    "99811": "0.74"
+   },
+   "total_emitido": "11682.54",
+   "total": "11682.58"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "30.0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "37.95"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "20.0",
+     "perimetro": "0"
+    },
+    {
+     "nome": "Cômodo 3",
+     "piso": "0",
+     "rev_arg": "10.0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Desplacamento de azulejos",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    },
+    {
+     "anomalia": "Infiltração pela esquadria",
+     "comodos": [
+      "Cômodo 3"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "164.51",
+    "97633": "26.95",
+    "97632": "3.08",
+    "87247": "59.47",
+    "88648": "7.65",
+    "87275": "75.23",
+    "88309": "32.84",
+    "88316": "25.11",
+    "98562": "59.25",
+    "101965": "132.52",
+    "142": "42.92",
+    "88485": "4.94",
+    "104642": "12.39",
+    "100981": "10.12",
+    "99811": "0.71"
+   },
+   "total_emitido": "12566.32",
+   "total": "12566.35"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "10.0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "12.65"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "159.21",
+    "97633": "30.73",
+    "97632": "3.52",
+    "87247": "58.75",
+    "88648": "7.66",
+    "100981": "10.47",
+    "88316": "28.97",
+    "99811": "0.83"
+   },
+   "total_emitido": "6516.78",
+   "total": "6516.81"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Falta de DR",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "150.76",
+    "88264": "45.23",
+    "39447": "123.44",
+    "100981": "10.84",
+    "88316": "27.09",
+    "99811": "0.77"
+   },
+   "total_emitido": "5351.37",
+   "total": "5351.37"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "0",
+     "rev_arg": "10.0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Infiltração pela esquadria",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "145.96",
+    "88309": "37.26",
+    "88316": "32.18",
+    "98562": "60.77",
+    "101965": "181.65",
+    "142": "33.23",
+    "88485": "5.17",
+    "104642": "13.07",
+    "100981": "10.64",
+    "99811": "0.92"
+   },
+   "total_emitido": "5885.64",
+   "total": "5885.64"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "14.35",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "15.15"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "154.25",
+    "97633": "28.30",
+    "97632": "3.24",
+    "87247": "72.16",
+    "88648": "9.12",
+    "100981": "10.12",
+    "88316": "26.88",
+    "99811": "0.77"
+   },
+   "total_emitido": "7133.58",
+   "total": "7133.56"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "30.47",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "42.56"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "145.96",
+    "97633": "33.43",
+    "97632": "3.82",
+    "87247": "61.77",
+    "88648": "8.07",
+    "100981": "10.64",
+    "88316": "32.18",
+    "99811": "0.92"
+   },
+   "total_emitido": "9406.43",
+   "total": "9406.48"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "29.58",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "40.97"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "5.9",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área molhada",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "148.51",
+    "97633": "26.41",
+    "97632": "3.02",
+    "87247": "66.07",
+    "88648": "8.36",
+    "98554": "58.76",
+    "87757": "65.21",
+    "1381": "1.09",
+    "100981": "10.30",
+    "88316": "24.98",
+    "99811": "0.71"
+   },
+   "total_emitido": "10734.88",
+   "total": "10735.03"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "27.15",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "36.0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "145.96",
+    "97633": "33.43",
+    "97632": "3.82",
+    "87247": "61.77",
+    "88648": "8.07",
+    "100981": "10.64",
+    "88316": "32.18",
+    "99811": "0.92"
+   },
+   "total_emitido": "8892.39",
+   "total": "8892.43"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "21.18",
+     "perimetro": "0"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "0",
+     "rev_arg": "106.23",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de azulejos",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Pintura de parede",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "145.96",
+    "97633": "33.43",
+    "87275": "80.70",
+    "88485": "5.17",
+    "104642": "13.07",
+    "100981": "10.64",
+    "88316": "32.18",
+    "99811": "0.92"
+   },
+   "total_emitido": "10643.32",
+   "total": "10643.33"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "0",
+     "rev_arg": "34.07",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Infiltração pela esquadria",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "161.96",
+    "88309": "40.45",
+    "88316": "33.44",
+    "98562": "64.22",
+    "101965": "154.75",
+    "142": "33.09",
+    "88485": "5.83",
+    "104642": "13.60",
+    "100981": "11.25",
+    "99811": "0.95"
+   },
+   "total_emitido": "6866.75",
+   "total": "6866.75"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "30.6",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "42.58"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "5.67",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    },
+    {
+     "nome": "Cômodo 3",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "31.5",
+     "perimetro": "0"
+    },
+    {
+     "nome": "Cômodo 4",
+     "piso": "3.16",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área molhada",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    },
+    {
+     "anomalia": "Desplacamento de azulejos",
+     "comodos": [
+      "Cômodo 3"
+     ]
+    },
+    {
+     "anomalia": "Caimento incorreto dos pisos",
+     "comodos": [
+      "Cômodo 4"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "147.14",
+    "97633": "27.45",
+    "87757": "65.17",
+    "98554": "48.88",
+    "87250": "69.74",
+    "87247": "68.03",
+    "1381": "0.70",
+    "97632": "3.14",
+    "88648": "8.68",
+    "87275": "84.57",
+    "100981": "10.11",
+    "88316": "24.88",
+    "99811": "0.71"
+   },
+   "total_emitido": "16333.37",
+   "total": "16333.47"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "27.63",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "36.7"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "7.2",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área molhada",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "161.96",
+    "97633": "35.70",
+    "97632": "4.08",
+    "87247": "73.00",
+    "88648": "9.47",
+    "98554": "55.72",
+    "87757": "70.82",
+    "1381": "0.79",
+    "100981": "11.14",
+    "88316": "33.44",
+    "99811": "0.95"
+   },
+   "total_emitido": "12146.73",
+   "total": "12146.73"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "0",
+     "rev_arg": "69.57",
+     "rev_cer": "0",
+     "perimetro": "0"
+    },
+    {
+     "nome": "Cômodo 3",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Infiltração pela esquadria",
+     "comodos": [
+      "Cômodo 2",
+      "Cômodo 3"
+     ]
+    },
+    {
+     "anomalia": "Trinca saindo da janela",
+     "comodos": [
+      "Cômodo 2",
+      "Cômodo 3"
+     ]
+    },
+    {
+     "anomalia": "Falta de DR",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "153.50",
+    "88309": "28.27",
+    "88316": "23.24",
+    "98562": "53.52",
+    "101965": "166.34",
+    "142": "46.33",
+    "5318": "28.00",
+    "97631": "12.24",
+    "87777": "63.38",
+    "34558": "3.53",
+    "157": "201.08",
+    "43465": "0.60",
+    "88264": "34.41",
+    "39447": "167.18",
+    "88485": "4.15",
+    "104642": "11.33",
+    "100981": "9.99",
+    "99811": "0.66"
+   },
+   "total_emitido": "8511.82",
+   "total": "8511.83"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "10.5",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "13.0"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "7.2",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área molhada",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "161.96",
+    "97633": "35.70",
+    "98554": "55.72",
+    "87757": "70.82",
+    "87247": "73.00",
+    "1381": "0.79",
+    "97632": "4.08",
+    "88648": "9.47",
+    "100981": "11.14",
+    "88316": "33.44",
+    "99811": "0.95"
+   },
+   "total_emitido": "9298.80",
+   "total": "9298.79"
+  },
+  {
+   "bdi_percent": "25.0",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": false,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "31.26",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "36.7"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "97633": "35.70",
+    "87247": "73.00",
+    "97632": "4.08",
+    "88648": "9.47",
+    "100981": "11.14",
+    "88316": "33.44",
+    "99811": "0.95"
+   },
+   "total_emitido": "6782.35",
+   "total": "6782.36"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": false,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "30.11",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "38.7"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "97633": "35.70",
+    "97632": "4.08",
+    "87247": "73.02",
+    "88648": "9.47",
+    "100981": "11.16",
+    "88316": "33.44",
+    "99811": "0.95"
+   },
+   "total_emitido": "6907.94",
+   "total": "6907.94"
+  },
+  {
+   "bdi_percent": "25.0",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": false,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "30.11",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "38.7"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "97633": "35.70",
+    "97632": "4.08",
+    "87247": "73.02",
+    "88648": "9.47",
+    "100981": "11.16",
+    "88316": "33.44",
+    "99811": "0.95"
+   },
+   "total_emitido": "6661.11",
+   "total": "6661.11"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "5.0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área seca",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "159.21",
+    "97633": "31.66",
+    "97632": "3.62",
+    "87247": "59.04",
+    "88648": "7.71",
+    "100981": "10.61",
+    "88316": "30.17",
+    "99811": "0.86"
+   },
+   "total_emitido": "5785.60",
+   "total": "5785.60"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "8.17",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    },
+    {
+     "nome": "Cômodo 2",
+     "piso": "0",
+     "rev_arg": "0",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Desplacamento de pisos cerâmicos em área molhada",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    },
+    {
+     "anomalia": "Falta de DR",
+     "comodos": [
+      "Cômodo 2"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "155.39",
+    "97633": "28.42",
+    "98554": "53.91",
+    "87757": "73.57",
+    "87247": "59.31",
+    "1381": "0.87",
+    "88264": "36.30",
+    "39447": "144.28",
+    "100981": "10.61",
+    "88316": "26.14",
+    "99811": "0.74"
+   },
+   "total_emitido": "7743.10",
+   "total": "7743.10"
+  },
+  {
+   "bdi_percent": "30.45",
+   "aluguel": "1000",
+   "incluir_eventuais": false,
+   "incluir_acompanhamento": true,
+   "comodos": [
+    {
+     "nome": "Cômodo 1",
+     "piso": "0",
+     "rev_arg": "38.74",
+     "rev_cer": "0",
+     "perimetro": "0"
+    }
+   ],
+   "anomalias": [
+    {
+     "anomalia": "Infiltração pela esquadria",
+     "comodos": [
+      "Cômodo 1"
+     ]
+    }
+   ],
+   "precos": {
+    "90778": "145.96",
+    "88309": "37.26",
+    "88316": "32.18",
+    "98562": "61.00",
+    "101965": "179.64",
+    "142": "34.10",
+    "88485": "5.16",
+    "104642": "13.03",
+    "100981": "10.90",
+    "99811": "0.92"
+   },
+   "total_emitido": "6570.33",
+   "total": "6570.33"
+  }
+ ]
+}

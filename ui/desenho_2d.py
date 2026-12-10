@@ -1845,9 +1845,14 @@ class PainelDesenho2D(tk.Frame):
         elif linha[0] == "externa":
             # A linha Externa é a face de fora; a parede fica toda para dentro.
             t = self.espessura_externa
-            para_dentro = 1.0 if _area_com_sinal(self._camadas["externa"]["pontos"]) > 0 else -1.0
+            # "Dentro" vem do sentido do lado da Externa, não do sentido da porta
+            # (dobradiça → batente), que pode ser o contrário.
+            sinal = 1.0 if _area_com_sinal(self._camadas["externa"]["pontos"]) > 0 else -1.0
+            m = normal_esquerda(linha[2], linha[3])
+            dentro = Ponto(m.x * sinal, m.y * sinal)
+            para_dentro = 1.0 if n.x * dentro.x + n.y * dentro.y > 0 else -1.0
             de, ate = sorted((0.0, t * para_dentro))
-            abre_para_dentro = (n.x * lado.x + n.y * lado.y) * para_dentro > 0
+            abre_para_dentro = lado.x * dentro.x + lado.y * dentro.y > 0
             desloc = t if abre_para_dentro else 0.0
         else:
             t = self._espessura_da_linha(linha[0])

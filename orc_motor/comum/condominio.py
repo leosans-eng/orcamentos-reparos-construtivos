@@ -1,10 +1,18 @@
-"""Modelo do rascunho de orçamento de Área Comum."""
+"""O condomínio da Área Comum: estruturas, locais, rascunho e quantitativos."""
 
 from __future__ import annotations
 
 import uuid
 from copy import deepcopy
 from datetime import datetime, timezone
+
+from orc_motor.comum.calculos import (
+    REGRAS_PADRAO,
+    QuantitativosEstruturas,
+    RegrasMedida,
+    calcular_quantitativos,
+    numero,
+)
 
 VERSAO_RASCUNHO = 6
 BDI_PADRAO = "30,62"
@@ -447,10 +455,10 @@ def normalizar_estrutura(origem) -> dict:
     return base
 
 
-def quantitativos_da_estrutura(estrutura: dict, *, blocos=None) -> dict:
+def quantitativos_da_estrutura(
+    estrutura: dict, *, blocos=None, regras: RegrasMedida = REGRAS_PADRAO
+) -> dict:
     """Quantitativos de uma estrutura (todas as suas unidades iguais)."""
-    from core.area_comum_calculos import calcular_quantitativos
-
     estrutura = estrutura or {}
     medidas = dict(estrutura.get("medidas") or {})
     medidas["qtd_blocos"] = estrutura.get("quantidade") if blocos is None else blocos
@@ -462,13 +470,11 @@ def quantitativos_da_estrutura(estrutura: dict, *, blocos=None) -> dict:
             percentuais[chave] = ""
     usadas = {modelo["id"] for modelo, _r in esquadrias_da_estrutura(estrutura.get("tipo"))}
     esquadrias = [e for e in estrutura.get("esquadrias") or [] if e.get("id") in usadas]
-    return calcular_quantitativos(medidas, esquadrias, percentuais)
+    return calcular_quantitativos(medidas, esquadrias, percentuais, regras)
 
 
 def blocos_residenciais(dados: dict) -> float:
     """Soma das unidades de todas as estruturas residenciais ("por bloco")."""
-    from core.area_comum_calculos import numero
-
     return sum(
         numero(e.get("quantidade"))
         for e in (dados or {}).get("estruturas") or []
@@ -478,20 +484,16 @@ def blocos_residenciais(dados: dict) -> float:
 
 def quantitativos_do_condominio(dados: dict) -> dict:
     """Caixas e calçadas: valem para o condomínio, com "por bloco" = blocos residenciais."""
-    from core.area_comum_calculos import calcular_quantitativos
-
     iniciais = (dados or {}).get("dados_iniciais") or {}
     medidas = dict(iniciais.get("medidas") or {})
     medidas["qtd_blocos"] = blocos_residenciais(dados)
     return calcular_quantitativos(medidas, [], dict(iniciais.get("percentuais") or {}))
 
 
-def quantitativos_do_rascunho(dados: dict):
+def quantitativos_do_rascunho(dados: dict, regras: RegrasMedida = REGRAS_PADRAO):
     """O que as abas 2 e 3 usam: blocos residenciais somados + itens do condomínio."""
-    from core.area_comum_calculos import QuantitativosEstruturas
-
     partes = [
-        quantitativos_da_estrutura(e)
+        quantitativos_da_estrutura(e, regras=regras)
         for e in (dados or {}).get("estruturas") or []
         if residencial(e)
     ]
@@ -557,22 +559,22 @@ def com_percentuais_cheios(dados: dict) -> dict:
     return copia
 
 
-def quantitativos_por_local(dados: dict, *, percentuais_cheios: bool = False) -> dict:
+def quantitativos_por_local(
+    dados: dict, *, percentuais_cheios: bool = False, regras: RegrasMedida = REGRAS_PADRAO
+) -> dict:
     """Quantitativos de cada local (chave do local -> QuantitativosEstruturas).
 
     Blocos residenciais e "Todo o condomínio" incluem caixas e calçadas; uma
     outra edificação usa só as medidas dela. percentuais_cheios=True: o que
     as anomalias usam (ver com_percentuais_cheios).
     """
-    from core.area_comum_calculos import QuantitativosEstruturas
-
     if percentuais_cheios:
         dados = com_percentuais_cheios(dados)
 
     condominio = quantitativos_do_condominio(dados)
     extras = {chave: condominio.get(chave, 0.0) for chave in CHAVES_QTD_CONDOMINIO}
     por_id = {
-        e.get("id"): quantitativos_da_estrutura(e)
+        e.get("id"): quantitativos_da_estrutura(e, regras=regras)
         for e in (dados or {}).get("estruturas") or []
     }
     saida = {}

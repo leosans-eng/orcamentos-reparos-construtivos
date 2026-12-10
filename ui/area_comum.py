@@ -9,36 +9,8 @@ from copy import deepcopy
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from core.area_comum import (
-    BDI_PADRAO,
-    CHAVES_PCT_CONDOMINIO,
-    CHAVES_PCT_ESTRUTURA,
-    CHAVES_PCT_SO_RESIDENCIAL,
-    LOCAL_CONDOMINIO,
-    LOCAL_RESIDENCIAL,
-    estruturas_do_local,
-    locais_do_rascunho,
-    nova_anomalia_orcamento,
-    novo_rascunho,
-    normalizar_rascunho,
-    quantitativos_do_rascunho,
-    quantitativos_por_local,
-    rascunho_tem_conteudo,
-)
-from core.area_comum_anomalias import (
-    ROTULOS_PERCENTUAIS_ABA1,
-    carregar_catalogo,
-    nomes_anomalias,
-    obter_reparo,
-    percentuais_aba1_validos,
-    percentuais_dos_fatores,
-    perguntas_variaveis_reparo,
-    reparo_recomendado,
-    valores_considerados_reparo,
-)
-from core.area_comum_calculos import numero, parse_expressao
+from core.area_comum_anomalias import carregar_catalogo
 from core.area_comum_orcamento import (
-    limites_fachada_por_local,
     migrar_extras_para_grupos,
     sincronizar_grupos_anomalias,
 )
@@ -92,6 +64,33 @@ from core.orcamento_storage import (
     obter_orcamento_dict,
 )
 from core.sinapi_busca import deve_fixar_estado_sinapi, estados_com_codigo, obter_item_sinapi
+from orc_motor.comum.condominio import (
+    BDI_PADRAO,
+    LOCAL_CONDOMINIO,
+    LOCAL_RESIDENCIAL,
+    locais_do_rascunho,
+    nova_anomalia_orcamento,
+    novo_rascunho,
+    normalizar_rascunho,
+    quantitativos_do_rascunho,
+    quantitativos_por_local,
+    rascunho_tem_conteudo,
+)
+from orc_motor.comum.anomalias import (
+    ROTULOS_PERCENTUAIS_ABA1,
+    nomes_anomalias,
+    obter_reparo,
+    perguntas_variaveis_reparo,
+    reparo_recomendado,
+    valores_considerados_reparo,
+)
+from orc_motor.comum.calculos import numero, parse_expressao
+from orc_motor.comum.montagem import limites_fachada_por_local
+from orc_motor.comum.percentuais import (
+    anomalias_por_campo,
+    campos_percentuais,
+    percentuais_do_reparo,
+)
 from ui.area_comum_dados import AbaDadosIniciais
 from ui.calculadora import abrir_calculadora
 from ui.dialogo_admin_usuarios import usuario_atual_eh_admin
@@ -2870,10 +2869,6 @@ class AreaComumFrame(tk.Frame):
             self._quantitativos or {}
         )
 
-    def _ids_estruturas_do_local(self, local) -> set:
-        dados = {"estruturas": [{"id": e.id, "tipo": e.tipo} for e in self.aba_dados.estruturas]}
-        return {e["id"] for e in estruturas_do_local(dados, local)}
-
     def _texto_valor_reparo(
         self, linha, *, aplicar_limite=True, limites_fachada=None
     ) -> str:
@@ -3021,12 +3016,10 @@ class AreaComumFrame(tk.Frame):
             self.tree_anomalias.see(item_id)
 
     def _chaves_percentuais_linha(self, linha) -> list[str]:
-        """Percentuais da aba 1 que a anomalia afeta: os que o reparo declara
-        (ex.: pintura da fachada) e os que a fórmula dele usa (ex.: telhas)."""
-        reparo = self._reparo_da_linha(linha) or {}
-        chaves = set(percentuais_aba1_validos(reparo.get("percentuais_aba1")))
-        chaves.update(percentuais_dos_fatores(reparo, getattr(self, "_etapa_por_id", None)))
-        return sorted(chaves)
+        """Percentuais da aba 1 que a anomalia afeta."""
+        return percentuais_do_reparo(
+            self._reparo_da_linha(linha), getattr(self, "_etapa_por_id", None)
+        )
 
     def _percentuais_iguais(self, a, b) -> bool:
         try:
@@ -3423,73 +3416,46 @@ class AreaComumFrame(tk.Frame):
     # fica vazio. Um valor digitado à mão vale até o usuário voltar ao automático.
 
     def _campos_percentuais(self):
-        """(origem, chave, var, ids das estruturas) de cada percentual da aba 1."""
-        for estrutura in self.aba_dados.estruturas:
-            for chave in CHAVES_PCT_ESTRUTURA:
-                if not estrutura.residencial and chave in CHAVES_PCT_SO_RESIDENCIAL:
-                    continue
-                yield estrutura.id, chave, estrutura.vars_pct[chave], {estrutura.id}
-        for chave in CHAVES_PCT_CONDOMINIO:
-            # Caixas e calçadas: anomalias dos blocos residenciais ou do condomínio.
-            yield LOCAL_CONDOMINIO, chave, self.aba_dados.vars_pct_cond[chave], None
+        """(origem, chave, var) de cada percentual da aba 1."""
+        variaveis = {e.id: e.vars_pct for e in self.aba_dados.estruturas}
+        variaveis[LOCAL_CONDOMINIO] = self.aba_dados.vars_pct_cond
+        for origem, chave in campos_percentuais(self._estruturas_resumidas()):
+            yield origem, chave, variaveis[origem][chave]
 
-    def _resumo_anomalias(self) -> list[tuple]:
-        """(chaves, local, ids das estruturas, %, nome) de cada anomalia.
+    def _estruturas_resumidas(self) -> dict:
+        return {
+            "estruturas": [
+                {"id": e.id, "tipo": e.tipo, "nome": e.nome} for e in self.aba_dados.estruturas
+            ]
+        }
+
+    def _anomalias_por_campo(self) -> dict:
+        """(origem, chave) -> [(percentual, nome)] das anomalias que o afetam.
 
         Calculado uma vez por sincronização: refazer isso para cada campo da
         aba 1 custava ~20 ms a cada recálculo.
         """
-        resumo = []
-        ids_por_local: dict = {}
-        for linha in self._anomalias_orcamento:
-            chaves = set(self._chaves_percentuais_linha(linha))
-            if not chaves:
-                continue
-            try:
-                valor = numero(linha.get("percentual") or "100", percentual=True)
-            except (TypeError, ValueError):
-                continue
-            local = self._local_da_linha(linha)
-            if local not in ids_por_local:
-                ids_por_local[local] = self._ids_estruturas_do_local(local)
-            resumo.append(
-                (chaves, local, ids_por_local[local], valor, str(linha.get("nome") or "anomalia"))
-            )
-        return resumo
-
-    def _anomalias_do_campo(self, chave, ids_estruturas, resumo=None) -> list[tuple[float, str]]:
-        """(percentual, nome) das anomalias que afetam o campo."""
-        saida = []
-        for chaves, local, ids_local, valor, nome in (
-            resumo if resumo is not None else self._resumo_anomalias()
-        ):
-            if chave not in chaves:
-                continue
-            if ids_estruturas is None:
-                if local not in (LOCAL_RESIDENCIAL, LOCAL_CONDOMINIO):
-                    continue
-            elif not ids_estruturas & ids_local:
-                continue
-            saida.append((valor, nome))
-        return saida
+        return anomalias_por_campo(
+            self._estruturas_resumidas(),
+            self._anomalias_orcamento,
+            self._catalogo,
+            getattr(self, "_etapa_por_id", None),
+        )
 
     def _valor_automatico(self, origem, chave) -> str | None:
         """O que as anomalias indicam para o campo; None se nenhuma o afeta."""
-        for o, c, _var, ids in self._campos_percentuais():
-            if (o, c) == (origem, chave):
-                anomalias = self._anomalias_do_campo(c, ids)
-                return formatar_decimal_br(max(anomalias)[0]) if anomalias else None
-        return None
+        anomalias = self._anomalias_por_campo().get((origem, chave))
+        return formatar_decimal_br(max(anomalias)[0]) if anomalias else None
 
     def _percentuais_que_divergem(self) -> set[tuple[str, str]]:
         """Rascunho antigo: campos cujo valor difere do automático (foram digitados)."""
         manuais = set()
-        resumo = self._resumo_anomalias()
-        for origem, chave, var, ids in self._campos_percentuais():
+        por_campo = self._anomalias_por_campo()
+        for origem, chave, var in self._campos_percentuais():
             atual = (var.get() or "").strip()
             if not atual:
                 continue
-            anomalias = self._anomalias_do_campo(chave, ids, resumo)
+            anomalias = por_campo[(origem, chave)]
             if not anomalias or not self._percentuais_iguais(atual, max(anomalias)[0]):
                 manuais.add((origem, chave))
         return manuais
@@ -3498,11 +3464,11 @@ class AreaComumFrame(tk.Frame):
         """Atualiza os campos automáticos e as marcas "automático"/"manual"."""
         mudancas = []
         estados = {}
-        resumo = self._resumo_anomalias()
+        por_campo = self._anomalias_por_campo()
         self._sincronizando_percentuais = True
         try:
-            for origem, chave, var, ids in self._campos_percentuais():
-                anomalias = self._anomalias_do_campo(chave, ids, resumo)
+            for origem, chave, var in self._campos_percentuais():
+                anomalias = por_campo[(origem, chave)]
                 automatico = formatar_decimal_br(max(anomalias)[0]) if anomalias else ""
                 atual = (var.get() or "").strip()
                 if (origem, chave) in self._percentuais_manuais:

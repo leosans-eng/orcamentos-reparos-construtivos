@@ -8,9 +8,14 @@ import unicodedata
 from tkinter import messagebox, ttk
 
 from core import catalogos_anomalias_storage as catalogos
-from core.area_comum import PERCENTUAIS_MODELO
+from orc_motor.comum.condominio import PERCENTUAIS_MODELO
 from core.catalogos_anomalias_storage import CatalogoAnomaliasError
 from core.area_comum_anomalias import (
+    carregar_catalogo,
+    salvar_catalogo,
+    semear_etapas_orcamento_fixas,
+)
+from orc_motor.comum.anomalias import (
     CRITERIO_COBERTURA,
     CRITERIO_ESTRUTURA,
     CHAVE_PINTURA,
@@ -26,7 +31,6 @@ from core.area_comum_anomalias import (
     TIPO_ITEM_CATALOGO_SINAPI,
     TIPOS_CALCULO,
     UNIDADES_COMUNS,
-    carregar_catalogo,
     chave_titulo_orcamento,
     _definir_fundo_selador,
     itens_servicos_da_etapa,
@@ -46,8 +50,6 @@ from core.area_comum_anomalias import (
     rotulo_fatores,
     rotulo_tipo_item_catalogo,
     rotulo_titulo_orcamento,
-    salvar_catalogo,
-    semear_etapas_orcamento_fixas,
 )
 from core.texto_busca import texto_busca
 from ui.icones import criar_botao_ttk_com_icone

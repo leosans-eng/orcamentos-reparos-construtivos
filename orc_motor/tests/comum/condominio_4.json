@@ -1,0 +1,135 @@
+{
+ "versao": 4,
+ "condominio": {
+  "nome": "Condomínio 4",
+  "municipio": "",
+  "uf": "SP"
+ },
+ "dados_iniciais": {
+  "bdi_percent": "30,62",
+  "medidas": {
+   "qtd_blocos": "15",
+   "qtd_pavimentos": "5",
+   "qtd_aptos_por_pavimento": "4",
+   "area_construida_m2": "175",
+   "qtd_aguas_telhado": "4",
+   "perimetro_beiral_m": "77,4",
+   "perimetro_paredes_externas_bloco_m": "72",
+   "perimetro_platibanda_bloco_m": "77,4",
+   "perimetro_hall_parede_pav_m": "77,4",
+   "perimetro_hall_rodape_pav_m": "77,4",
+   "area_laje_hall_pav_m2": "16",
+   "area_piso_hall_pav_m2": "16",
+   "pe_direito_m": "2,6",
+   "altura_platibanda_m": "1",
+   "caixas_inspecao_bloco": "8",
+   "caixas_gordura_bloco": "0"
+  },
+  "percentuais": {
+   "troca_revestimento_fachada": "0",
+   "troca_revestimento_paredes_hall": "0",
+   "troca_revestimento_tetos_hall": "0",
+   "troca_pisos_hall": "50",
+   "troca_rodape_hall": "100",
+   "troca_estrutura_cobertura": "0",
+   "instalacao_tabeira_beiral": "0",
+   "troca_telhas_cobertura": "0",
+   "troca_rufos_pingadeira": "0",
+   "pintura_fachada": "100",
+   "pintura_paredes_hall": "0",
+   "pintura_teto_hall": "0"
+  },
+  "tipo_estrutura": "",
+  "tipo_cobertura": ""
+ },
+ "esquadrias": [
+  {
+   "id": "j1",
+   "rotulo": "J1 (sala)",
+   "sem_perimetro": false,
+   "dim_x": "1,2",
+   "dim_y": "1,2",
+   "h_peitoril": "0,9",
+   "qtd_por_pav": "5,8"
+  },
+  {
+   "id": "j2",
+   "rotulo": "J2 (dormitórios)",
+   "sem_perimetro": false,
+   "dim_x": "1,2",
+   "dim_y": "1,2",
+   "h_peitoril": "0,9",
+   "qtd_por_pav": "11,6"
+  },
+  {
+   "id": "j3",
+   "rotulo": "J3 (banheiro)",
+   "sem_perimetro": false,
+   "dim_x": "",
+   "dim_y": "",
+   "h_peitoril": "",
+   "qtd_por_pav": ""
+  },
+  {
+   "id": "j4",
+   "rotulo": "J4 (cozinha)",
+   "sem_perimetro": false,
+   "dim_x": "1,2",
+   "dim_y": "1,2",
+   "h_peitoril": "0,9",
+   "qtd_por_pav": "5,8"
+  },
+  {
+   "id": "j5",
+   "rotulo": "J5",
+   "sem_perimetro": false,
+   "dim_x": "",
+   "dim_y": "",
+   "h_peitoril": "",
+   "qtd_por_pav": ""
+  },
+  {
+   "id": "j_hall_1",
+   "rotulo": "J. Hall 1",
+   "sem_perimetro": false,
+   "dim_x": "1,2",
+   "dim_y": "1,2",
+   "h_peitoril": "",
+   "qtd_por_pav": "0,2"
+  },
+  {
+   "id": "j_hall_2",
+   "rotulo": "J. Hall 2",
+   "sem_perimetro": false,
+   "dim_x": "",
+   "dim_y": "",
+   "h_peitoril": "",
+   "qtd_por_pav": ""
+  },
+  {
+   "id": "porta_hall",
+   "rotulo": "Porta do hall",
+   "sem_perimetro": true,
+   "dim_x": "2,4",
+   "dim_y": "2,1",
+   "h_peitoril": "",
+   "qtd_por_pav": "0,2"
+  }
+ ],
+ "anomalias_orcamento": [
+  {
+   "id": "3f931197-ac48-4a5c-bc05-5aaf58936d40",
+   "nome": "Desplacamento de pisos cerâmicos",
+   "reparo_id": "abd99789-560c-4186-ae93-141f78bd9d73",
+   "reparo_nome": "Reparo padrão",
+   "percentual": "100"
+  },
+  {
+   "id": "d7007c26-9eb2-4c42-8106-4c6ed48871f9",
+   "nome": "Desplacamento de pisos cerâmicos",
+   "reparo_id": "abd99789-560c-4186-ae93-141f78bd9d73",
+   "reparo_nome": "Reparo padrão",
+   "percentual": "50"
+  }
+ ]
+}

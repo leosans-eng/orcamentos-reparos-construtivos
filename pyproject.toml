@@ -16,7 +16,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [tool.setuptools]
-packages = ["orc_motor", "orc_motor.desenho"]
+packages = ["orc_motor", "orc_motor.comum", "orc_motor.desenho"]
 
 [tool.setuptools.dynamic]
 version = { attr = "orc_motor.__version__" }

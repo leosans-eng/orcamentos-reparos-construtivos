@@ -1,14 +1,25 @@
-"""Cálculos da Área Comum"""
+"""Medidas da Área Comum: dos números digitados aos quantitativos."""
 
 from __future__ import annotations
 
 import ast
 import operator as op
 import re
+from dataclasses import dataclass
 
 # Folga da pingadeira (m) e acréscimo de pé-direito na fachada (m), da planilha.
 FOLGA_PINGADEIRA_M = 0.08
 ACRESCIMO_LAJE_FACHADA_M = 0.1
+
+
+@dataclass(frozen=True)
+class RegrasMedida:
+    folga_pingadeira_m: float = FOLGA_PINGADEIRA_M
+    acrescimo_laje_m: float = ACRESCIMO_LAJE_FACHADA_M
+
+
+REGRAS_PADRAO = RegrasMedida()
+
 
 _OPS = {
     ast.Add: op.add,
@@ -87,7 +98,7 @@ def _primeiro_preenchido(*valores, padrao: float = 0.0) -> float:
     return padrao
 
 
-def calcular_linha_esquadria(linha: dict) -> dict[str, float]:
+def calcular_linha_esquadria(linha: dict, regras: RegrasMedida = REGRAS_PADRAO) -> dict[str, float]:
     dim_x = numero(linha.get("dim_x"))
     dim_y = numero(linha.get("dim_y"))
     qtd = numero(linha.get("qtd_por_pav"))
@@ -96,7 +107,7 @@ def calcular_linha_esquadria(linha: dict) -> dict[str, float]:
     if linha.get("sem_perimetro") or linha.get("cobogo"):
         pingadeira = 0.0
     else:
-        pingadeira = (FOLGA_PINGADEIRA_M + dim_x) * qtd if (dim_x or qtd) else 0.0
+        pingadeira = (regras.folga_pingadeira_m + dim_x) * qtd if (dim_x or qtd) else 0.0
     perimetro = 2.0 * (dim_x + dim_y) * qtd
     return {
         "perimetro_pav_m": perimetro,
@@ -105,7 +116,12 @@ def calcular_linha_esquadria(linha: dict) -> dict[str, float]:
     }
 
 
-def calcular_quantitativos(medidas: dict, esquadrias: list[dict], percentuais: dict) -> dict[str, float]:
+def calcular_quantitativos(
+    medidas: dict,
+    esquadrias: list[dict],
+    percentuais: dict,
+    regras: RegrasMedida = REGRAS_PADRAO,
+) -> dict[str, float]:
     """Devolve todos os quantitativos usados na tela e, depois, no orçamento."""
     m = medidas or {}
     blocos = numero(m.get("qtd_blocos"))
@@ -156,7 +172,7 @@ def calcular_quantitativos(medidas: dict, esquadrias: list[dict], percentuais: d
     linhas_esq = {}
     for linha in esquadrias or []:
         ident = str(linha.get("id") or "")
-        calc = calcular_linha_esquadria(linha)
+        calc = calcular_linha_esquadria(linha, regras)
         qtd_linha = numero(linha.get("qtd_por_pav"))
         calc["qtd_por_pav"] = qtd_linha
         linhas_esq[ident] = calc
@@ -184,7 +200,7 @@ def calcular_quantitativos(medidas: dict, esquadrias: list[dict], percentuais: d
 
     # I17: fachada de um bloco, descontando esquadrias.
     area_fachada_bloco = (
-        (peri_ext_bloco * (pe_direito + ACRESCIMO_LAJE_FACHADA_M) * pavimentos)
+        (peri_ext_bloco * (pe_direito + regras.acrescimo_laje_m) * pavimentos)
         + (peri_plat_bloco * alt_plat)
         - (esq_area_pav * pavimentos)
     )

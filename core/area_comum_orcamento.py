@@ -4,24 +4,13 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from core.area_comum_anomalias import (
-    ETAPAS_ORCAMENTO_FIXAS,
-    NOMES_ETAPAS_FIXAS,
-    ORIGENS_ETAPAS_FIXAS,
-    TIPO_ITEM_CATALOGO_PROPRIA,
-    ajustar_demaos_fundo_selador,
-    itens_efetivos_reparo,
-    normalizar_etapa_orcamento_fixa,
-    obter_anomalia,
-    quantidade_de_item,
-    limitar_revestimento_fachada,
-    titulo_grupo_orcamento,
-)
-from core.area_comum_calculos import numero
 from core.composicoes_proprias import obter_composicao_por_id
 from core.etapas_predefinidas import aplicar_etapa_no_orcamento
 from core.orcamento_customizado import TIPO_COMPOSICAO_PROPRIA, OrcamentoCustomizado
 from core.sinapi_busca import escolher_estado_fallback_sinapi, obter_item_sinapi
+from orc_motor.comum.anomalias import ETAPAS_ORCAMENTO_FIXAS, ORIGENS_ETAPAS_FIXAS
+from orc_motor.comum.calculos import numero
+from orc_motor.comum.montagem import ORIGEM_ANOMALIA, Grupo, montar_grupos
 
 
 def _catalogo_composicoes(catalogo_composicoes):
@@ -33,17 +22,6 @@ def _catalogo_composicoes(catalogo_composicoes):
         return listar_composicoes()
     except (ValueError, OSError, TypeError):
         return []
-
-
-def _fator_percentual(texto) -> float:
-    valor = numero(texto if texto not in (None, "") else "100", percentual=True)
-    if valor < 0:
-        return 0.0
-    return valor / 100.0
-
-
-def _titulo_grupo_anomalia(anomalia: dict, reparo: dict) -> str:
-    return titulo_grupo_orcamento(anomalia, reparo)
 
 
 def _custo_sinapi(sinapi, codigo: str, uf: str) -> tuple[float, str, str, str, str]:
@@ -159,63 +137,13 @@ def _mesclar_grupo_anomalia(antigo: dict, novo: dict) -> dict:
     return novo
 
 
-def _grupo_vazio(nome: str) -> dict:
+def _grupo_do_orcamento(grupo: Grupo, sinapi, uf: str, catalogo_composicoes) -> dict:
+    """A seção calculada pelo motor, no formato da planilha editável."""
     tmp = OrcamentoCustomizado()
-    grupo_id = tmp.adicionar_grupo(nome)
-    return deepcopy(tmp.obter_grupo(grupo_id))
-
-
-def _montar_grupo_etapa(
-    *,
-    etapa: dict,
-    nome: str,
-    quantidade: float,
-    sinapi,
-    uf: str,
-    catalogo_composicoes,
-) -> dict:
-    qtd = float(quantidade or 0)
-    if qtd <= 0:
-        return _grupo_vazio(nome)
-    tmp = OrcamentoCustomizado()
-    grupo_id, _avisos = aplicar_etapa_no_orcamento(
-        tmp,
-        etapa or {"nome": nome, "itens": []},
-        sinapi,
-        uf,
-        catalogo_composicoes,
-        quantidade=qtd,
-        nome_override=nome,
-    )
-    return deepcopy(tmp.obter_grupo(grupo_id) or _grupo_vazio(nome))
-
-
-def _montar_grupo_itens_sinapi(
-    *,
-    nome: str,
-    itens: list[dict],
-    quantitativos: dict,
-    percentual,
-    sinapi,
-    uf: str,
-    catalogo_composicoes=None,
-    variaveis=None,
-    quantidades_por_id=None,
-) -> dict:
-    tmp = OrcamentoCustomizado()
-    grupo_id = tmp.adicionar_grupo(nome)
-    fator = _fator_percentual(percentual)
-    catalogo_composicoes = _catalogo_composicoes(catalogo_composicoes)
-    for item in itens or []:
-        tipo = str(item.get("tipo") or "")
-        item_id = str(item.get("id") or "")
-        if quantidades_por_id and item_id in quantidades_por_id:
-            qtd = float(quantidades_por_id[item_id])
-        else:
-            qtd = quantidade_de_item(item, quantitativos, variaveis) * fator
-        if qtd < 0:
-            qtd = 0.0
-        if tipo == TIPO_ITEM_CATALOGO_PROPRIA:
+    grupo_id = tmp.adicionar_grupo(grupo.titulo)
+    for servico in grupo.servicos:
+        item = servico.item
+        if servico.proprio:
             catalogo_id = str(item.get("composicao_catalogo_id") or "").strip()
             composicao = (
                 obter_composicao_por_id(catalogo_composicoes, catalogo_id)
@@ -231,83 +159,28 @@ def _montar_grupo_itens_sinapi(
                 or item.get("codigo")
                 or "Composição",
                 (composicao or {}).get("unidade") or item.get("unidade") or "un",
-                qtd,
+                servico.quantidade,
                 permitir_zero=True,
             )
             continue
-        codigo = str(item.get("codigo_sinapi") or item.get("codigo") or "").strip()
-        if not codigo:
-            continue
-        custo, desc, unid, estado, tipo_ic = _custo_sinapi(sinapi, codigo, uf)
-        unid = unid or str(item.get("unidade") or "")
+        custo, desc, unid, estado, tipo_ic = _custo_sinapi(sinapi, servico.codigo, uf)
         tmp.adicionar_item_sinapi(
             grupo_id,
-            codigo,
-            desc or codigo,
-            unid,
+            servico.codigo,
+            desc or servico.codigo,
+            unid or servico.unidade,
             custo,
-            qtd,
+            servico.quantidade,
             estado or uf,
             tipo_ic,
             permitir_zero=True,
         )
-    return deepcopy(tmp.obter_grupo(grupo_id))
-
-
-def _montar_grupo_etapa_fixa(
-    chave: str,
-    *,
-    catalogo: dict,
-    quantitativos: dict,
-    sinapi,
-    uf: str,
-    catalogo_composicoes,
-    duas_demaos_fundo_selador: bool = True,
-) -> dict | None:
-    if chave not in ORIGENS_ETAPAS_FIXAS:
-        return None
-    etapa = normalizar_etapa_orcamento_fixa((catalogo or {}).get(chave), chave)
-    itens = list(etapa.get("itens") or [])
-    if not itens:
-        return None
-    if chave == "pintura":
-        itens = ajustar_demaos_fundo_selador(
-            itens, duas_demaos=bool(duas_demaos_fundo_selador)
-        )
-    nome_padrao = NOMES_ETAPAS_FIXAS.get(chave) or chave
-    nome = str(etapa.get("nome") or "").strip() or nome_padrao
-    grupo = _montar_grupo_itens_sinapi(
-        nome=nome,
-        itens=itens,
-        quantitativos=quantitativos,
-        percentual="100",
-        sinapi=sinapi,
-        uf=uf,
-        catalogo_composicoes=catalogo_composicoes,
-    )
-    grupo["origem"] = chave
-    grupo["anomalia_id"] = ""
-    grupo["etapa_predefinida_id"] = ""
-    _marcar_itens_origem_anomalia(grupo)
-    return grupo
-
-
-def _montar_grupo_servicos_preliminares(
-    *,
-    catalogo: dict,
-    quantitativos: dict,
-    sinapi,
-    uf: str,
-    catalogo_composicoes,
-) -> dict | None:
-    return _montar_grupo_etapa_fixa(
-        "servicos_preliminares",
-        catalogo=catalogo,
-        quantitativos=quantitativos,
-        sinapi=sinapi,
-        uf=uf,
-        catalogo_composicoes=catalogo_composicoes,
-    )
+    saida = deepcopy(tmp.obter_grupo(grupo_id))
+    saida["origem"] = grupo.origem
+    saida["anomalia_id"] = grupo.anomalia_id
+    saida["etapa_predefinida_id"] = grupo.etapa_predefinida_id
+    _marcar_itens_origem_anomalia(saida)
+    return saida
 
 
 def _flags_etapas_fixas(
@@ -329,46 +202,6 @@ def _flags_etapas_fixas(
             if chave in considerar_etapas_fixas:
                 flags[chave] = bool(considerar_etapas_fixas.get(chave))
     return flags
-
-
-LOCAL_PADRAO = "residencial"
-
-
-def local_da_anomalia(anomalia: dict, quantitativos_por_local: dict | None) -> str:
-    """Local da anomalia; um local que não existe mais volta a "Blocos residenciais"."""
-    local = str((anomalia or {}).get("local") or LOCAL_PADRAO)
-    if quantitativos_por_local and local not in quantitativos_por_local:
-        return LOCAL_PADRAO
-    return local
-
-
-def limites_fachada_por_local(
-    anomalias,
-    catalogo,
-    quantitativos: dict,
-    etapas_por_id=None,
-    quantitativos_por_local: dict | None = None,
-):
-    """limitar_revestimento_fachada dentro de cada local.
-
-    A fachada do salão não "empresta" área para o reboco dos blocos: cada local
-    tem o próprio teto (a área de fachada dele).
-    """
-    if not quantitativos_por_local:
-        return limitar_revestimento_fachada(anomalias, catalogo, quantitativos, etapas_por_id)
-    por_local: dict[str, list] = {}
-    for anomalia in anomalias or []:
-        local = local_da_anomalia(anomalia, quantitativos_por_local)
-        por_local.setdefault(local, []).append(anomalia)
-    limites: dict = {}
-    avisos: dict = {}
-    for local, grupo in por_local.items():
-        lim, av = limitar_revestimento_fachada(
-            grupo, catalogo, quantitativos_por_local[local], etapas_por_id
-        )
-        limites.update(lim)
-        avisos.update(av)
-    return limites, avisos
 
 
 def sincronizar_grupos_anomalias(
@@ -405,62 +238,24 @@ def sincronizar_grupos_anomalias(
         considerar_etapas_fixas=considerar_etapas_fixas,
     )
 
-    por_origem_fixa: dict[str, dict] = {}
-    for meta in ETAPAS_ORCAMENTO_FIXAS:
-        chave = meta["chave"]
-        if not flags.get(chave, True):
-            continue
-        grupo = _montar_grupo_etapa_fixa(
-            chave,
-            catalogo=catalogo,
-            quantitativos=quantitativos,
-            sinapi=sinapi,
-            uf=uf,
-            catalogo_composicoes=catalogo_composicoes,
-            duas_demaos_fundo_selador=duas_demaos_fundo_selador,
-        )
-        if grupo is None:
-            continue
-        por_origem_fixa[chave] = grupo
-
-    grupos_anomalia: list[dict] = []
-    limites_fachada, _avisos_fachada = limites_fachada_por_local(
-        anomalias, catalogo, quantitativos, etapas_por_id, quantitativos_por_local
+    grupos = montar_grupos(
+        anomalias,
+        catalogo,
+        quantitativos=quantitativos,
+        quantitativos_por_local=quantitativos_por_local,
+        rotulos_locais=rotulos_locais,
+        etapas_por_id=etapas_por_id,
+        etapas_fixas=flags,
+        duas_demaos_fundo_selador=duas_demaos_fundo_selador,
     )
-    for anomalia in anomalias or []:
-        nome = str(anomalia.get("nome") or "").strip()
-        if not nome:
-            continue
-        cadastro = obter_anomalia(nome, catalogo) or {}
-        reparos = list(cadastro.get("reparos") or [])
-        rid = str(anomalia.get("reparo_id") or "")
-        reparo = next((r for r in reparos if str(r.get("id")) == rid), None)
-        if reparo is None and reparos:
-            reparo = reparos[0]
-        if reparo is None:
-            continue
-        titulo = _titulo_grupo_anomalia(anomalia, reparo)
-        local = local_da_anomalia(anomalia, quantitativos_por_local)
-        if local != LOCAL_PADRAO and (rotulos_locais or {}).get(local):
-            titulo = f"{titulo} — {rotulos_locais[local]}"
-        grupo = _montar_grupo_itens_sinapi(
-            nome=titulo,
-            itens=itens_efetivos_reparo(reparo, etapas_por_id),
-            quantitativos=(quantitativos_por_local or {}).get(local, quantitativos),
-            percentual=anomalia.get("percentual"),
-            sinapi=sinapi,
-            uf=uf,
-            catalogo_composicoes=catalogo_composicoes,
-            variaveis=anomalia.get("variaveis"),
-            quantidades_por_id=limites_fachada.get(str(anomalia.get("id") or "")),
-        )
-        grupo["origem"] = "anomalia"
-        grupo["anomalia_id"] = str(anomalia.get("id") or "")
-        grupo["etapa_predefinida_id"] = str(reparo.get("etapa_predefinida_id") or "")
-        _marcar_itens_origem_anomalia(grupo)
-        grupos_anomalia.append(grupo)
 
-    origens_auto = {"anomalia", *ORIGENS_ETAPAS_FIXAS}
+    def converter(grupo: Grupo) -> dict:
+        return _grupo_do_orcamento(grupo, sinapi, uf, catalogo_composicoes)
+
+    por_origem_fixa = {g.origem: converter(g) for g in (*grupos.inicio, *grupos.fim)}
+    grupos_anomalia = [converter(g) for g in grupos.anomalias]
+
+    origens_auto = {ORIGEM_ANOMALIA, *ORIGENS_ETAPAS_FIXAS}
     manuais = [
         g for g in (orcamento.grupos or []) if g.get("origem") not in origens_auto
     ]
@@ -479,7 +274,7 @@ def sincronizar_grupos_anomalias(
                 continue
             merged_fixas[origem] = _mesclar_grupo_anomalia(antigo, novo)
             continue
-        if origem == "anomalia":
+        if origem == ORIGEM_ANOMALIA:
             aid = str(antigo.get("anomalia_id") or "")
             novo = por_anomalia.get(aid)
             if novo is None:

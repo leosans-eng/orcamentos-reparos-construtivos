@@ -11,8 +11,8 @@ from orc_motor.comum.condominio import (
     PERCENTUAIS_MODELO,
     TIPOS_COBERTURA,
     TIPOS_ESTRUTURA,
-    novo_id,
 )
+from orc_motor.identificadores import com_ids_comum, id_derivado, novo_id
 
 VERSAO_CATALOGO = 1
 
@@ -712,6 +712,7 @@ def reparo_recomendado(
 
 def nova_anomalia(nome: str) -> dict[str, Any]:
     return {
+        "id": novo_id(),
         "reparos": [novo_reparo(nome="Reparo padrão")],
         "recomendacao": recomendacao_vazia(),
     }
@@ -721,6 +722,7 @@ def normalizar_catalogo(dados) -> dict[str, Any]:
     base = catalogo_vazio()
     if not isinstance(dados, dict):
         return base
+    dados = com_ids_comum(dados, (meta["chave"] for meta in ETAPAS_ORCAMENTO_FIXAS))
     for meta in ETAPAS_ORCAMENTO_FIXAS:
         chave = meta["chave"]
         base[chave] = normalizar_etapa_orcamento_fixa(dados.get(chave), chave)
@@ -733,10 +735,13 @@ def normalizar_catalogo(dados) -> dict[str, Any]:
             continue
         if not isinstance(bruto, dict):
             bruto = {}
+        ident = bruto.get("id") or id_derivado("comum", "anomalia", titulo, 1)
+        id_reparo_padrao = id_derivado("comum", "reparo", ident, "Reparo padrão", 1)
         reparos = []
         origem_reparos = bruto.get("reparos")
         if not origem_reparos and bruto.get("etapas"):
             reparo = novo_reparo(nome="Reparo padrão", origem=ORIGEM_ITENS)
+            reparo["id"] = id_reparo_padrao
             reparo["itens"] = [
                 item
                 for item in (
@@ -783,8 +788,9 @@ def normalizar_catalogo(dados) -> dict[str, Any]:
                 reparo["itens"] = itens
                 reparos.append(reparo)
         if not reparos:
-            reparos = [novo_reparo(nome="Reparo padrão")]
+            reparos = [{**novo_reparo(nome="Reparo padrão"), "id": id_reparo_padrao}]
         base["anomalias"][titulo] = {
+            "id": ident,
             "reparos": reparos,
             "recomendacao": normalizar_recomendacao(
                 bruto.get("recomendacao"), reparos

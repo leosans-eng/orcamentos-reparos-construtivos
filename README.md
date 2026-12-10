@@ -273,6 +273,8 @@ orcamentos-reparos-construtivos/
 │   │   ├── percentuais.py          # Percentuais da aba 1 que saem das anomalias
 │   │   ├── montagem.py             # Seções e serviços do orçamento, ainda sem preço
 │   │   └── orcamento.py            # orcar_condominio e leitura do rascunho
+│   ├── catalogo.py                 # Lê os catálogos de anomalias entregues pela API
+│   ├── identificadores.py          # Ids fixos das anomalias e dos itens
 │   ├── comodos.py                  # Lista fixa de cômodos e nomes do Idebras
 │   ├── desenho/
 │   │   ├── geometria.py            # Geometria e snap do ORCCAD

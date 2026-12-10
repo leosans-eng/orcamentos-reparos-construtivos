@@ -10,6 +10,7 @@ from typing import Any
 from app_paths import anomalias_area_privativa_path, anomalias_area_privativa_path_gravacao
 from core import catalogos_anomalias_storage as catalogos
 from orc_motor.comodos import COMODOS_PRIVATIVA as COMODOS_AREA_PRIVATIVA
+from orc_motor.identificadores import com_ids_privativa, novo_id
 
 TIPOS_CALCULO = (
     "area_piso",
@@ -62,7 +63,7 @@ def carregar_vicios(caminho: Path | None = None) -> dict[str, Any]:
         raise ValueError("anomalias_area_privativa.json inválido.")
     dados.setdefault("anomalias", {})
     dados.setdefault("itens_gerais", {})
-    return dados
+    return com_ids_privativa(dados)
 
 
 def salvar_vicios(
@@ -98,6 +99,7 @@ def nova_etapa(
     grupo_planilha: str = "",
 ) -> dict[str, Any]:
     etapa: dict[str, Any] = {
+        "id": novo_id(),
         "codigo_sinapi": str(codigo_sinapi).strip(),
         "unidade": unidade,
         "tipo_calculo": tipo_calculo,
@@ -110,6 +112,7 @@ def nova_etapa(
 
 def nova_anomalia(nome: str, grupo_reparo: str = "") -> dict[str, Any]:
     return {
+        "id": novo_id(),
         "grupo_reparo": grupo_reparo or nome,
         "etapas": [],
         "comodos_permitidos": list(COMODOS_AREA_PRIVATIVA),

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Iterable, Iterator, Mapping, Sequence
 
+from orc_motor.comodos import COMODOS_PRIVATIVA
+from orc_motor.identificadores import com_ids_privativa
 from orc_motor.numeros import para_decimal
 from orc_motor.orcamento import (
     ErroOrcamento,
@@ -87,7 +89,7 @@ class MedidasComodo:
 class Ocorrencia:
     """Uma anomalia e os cômodos em que ela aparece."""
 
-    anomalia: str
+    anomalia: str  # id (ou nome) no catálogo
     comodos: tuple[str, ...]
 
 
@@ -98,6 +100,7 @@ class Etapa:
     tipo_calculo: str
     coeficiente: Decimal = Decimal(1)
     grupo_planilha: str = ""
+    id: str = ""
 
     @property
     def repintura(self) -> bool:
@@ -109,6 +112,9 @@ class Anomalia:
     nome: str
     grupo: str
     etapas: tuple[Etapa, ...]
+    id: str = ""
+    # Onde a anomalia pode ser marcada.
+    comodos_permitidos: tuple[str, ...] = tuple(COMODOS_PRIVATIVA)
 
 
 @dataclass(frozen=True)
@@ -125,6 +131,15 @@ class ItemGeral:
 class Catalogo:
     anomalias: Mapping[str, Anomalia]
     itens_gerais: tuple[ItemGeral, ...] = ()
+    # Versão do catálogo na API, se veio de lá.
+    versao: int | None = None
+
+    def buscar(self, referencia: str) -> Anomalia | None:
+        """A anomalia com este id; na falta, com este nome."""
+        for anomalia in self.anomalias.values():
+            if anomalia.id and anomalia.id == referencia:
+                return anomalia
+        return self.anomalias.get(referencia)
 
 
 @dataclass(frozen=True)
@@ -144,19 +159,30 @@ def _etapas(dados: Iterable[dict] | None) -> tuple[Etapa, ...]:
             tipo_calculo=str(item.get("tipo_calculo") or ""),
             coeficiente=para_decimal(item.get("coeficiente", 1)),
             grupo_planilha=str(item.get("grupo_planilha") or ""),
+            id=item["id"],
         )
         for item in dados or ()
     )
 
 
-def catalogo_de_dict(dados: dict) -> Catalogo:
+def _comodos_permitidos(nomes: Iterable[str] | None) -> tuple[str, ...]:
+    if nomes is None:
+        return tuple(COMODOS_PRIVATIVA)
+    nomes = {str(nome) for nome in nomes}
+    return tuple(comodo for comodo in COMODOS_PRIVATIVA if comodo in nomes)
+
+
+def catalogo_de_dict(dados: dict, versao: int | None = None) -> Catalogo:
     """Catálogo no formato do JSON de anomalias da Área Privativa."""
+    dados = com_ids_privativa(dados)
     return Catalogo(
         anomalias={
             nome: Anomalia(
                 nome=nome,
                 grupo=grupo_do_titulo(item.get("grupo_reparo")) or nome,
                 etapas=_etapas(item.get("etapas")),
+                id=item["id"],
+                comodos_permitidos=_comodos_permitidos(item.get("comodos_permitidos")),
             )
             for nome, item in (dados.get("anomalias") or {}).items()
         },
@@ -169,6 +195,7 @@ def catalogo_de_dict(dados: dict) -> Catalogo:
             )
             for chave, item in (dados.get("itens_gerais") or {}).items()
         ),
+        versao=versao,
     )
 
 
@@ -211,7 +238,7 @@ def codigos_necessarios(
     """Códigos SINAPI cujo preço é preciso buscar para fazer este orçamento."""
     codigos: dict[str, None] = {}
     for ocorrencia in anomalias:
-        anomalia = catalogo.anomalias.get(ocorrencia.anomalia)
+        anomalia = catalogo.buscar(ocorrencia.anomalia)
         if anomalia:
             codigos.update(dict.fromkeys(etapa.codigo for etapa in anomalia.etapas))
     codigos.update(dict.fromkeys(e.codigo for _i, e, _q in _itens_gerais(catalogo, parametros)))
@@ -241,7 +268,7 @@ def previa_da_ocorrencia(
     parametros: Parametros,
 ) -> list[LinhaComodo]:
     """Itens de uma anomalia, cômodo a cômodo, como se fosse a única do orçamento."""
-    anomalia = catalogo.anomalias.get(ocorrencia.anomalia)
+    anomalia = catalogo.buscar(ocorrencia.anomalia)
     if anomalia is None:
         return []
     por_nome = _medidas_por_nome(comodos)
@@ -283,7 +310,7 @@ def orcar_unidade(
 
     repintados: set[tuple[str, str]] = set()
     for ocorrencia in anomalias:
-        anomalia = catalogo.anomalias.get(ocorrencia.anomalia)
+        anomalia = catalogo.buscar(ocorrencia.anomalia)
         if anomalia is None:
             raise ErroOrcamento(f"Anomalia não encontrada no cadastro: {ocorrencia.anomalia}")
         for nome in ocorrencia.comodos:

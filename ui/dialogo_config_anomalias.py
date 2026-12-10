@@ -569,6 +569,7 @@ class DialogoConfigAnomalias(tk.Toplevel):
 
         def ao_confirmar(etapa):
             atuais = self._etapas_atuais()
+            etapa["id"] = atuais[indice].get("id") or etapa["id"]
             atuais[indice] = etapa
             self._anomalias()[self._nome_atual]["etapas"] = atuais
             self._redesenhar_etapas(atuais)

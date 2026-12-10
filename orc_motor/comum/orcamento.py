@@ -8,8 +8,9 @@ from decimal import Decimal
 from typing import Iterable, Mapping, Sequence
 
 from orc_motor.comum.anomalias import (
+    ETAPAS_ORCAMENTO_FIXAS,
+    itens_efetivos_reparo,
     normalizar_catalogo,
-    obter_anomalia,
     obter_reparo,
     perguntas_variaveis_reparo,
 )
@@ -120,7 +121,7 @@ class DadosCondominio:
 class OcorrenciaComum:
     """Uma anomalia do catálogo, o reparo escolhido e onde ela acontece."""
 
-    anomalia: str
+    anomalia: str  # id (ou nome) no catálogo
     reparo_id: str = ""  # vazio: o primeiro reparo do cadastro
     percentual: Numero = 100
     # "residencial", "condominio" ou o id de uma estrutura.
@@ -130,12 +131,41 @@ class OcorrenciaComum:
 
 
 @dataclass(frozen=True)
+class ItemComum:
+    id: str
+    codigo: str
+    unidade: str
+    propria: bool  # composição própria, não SINAPI
+
+
+@dataclass(frozen=True)
+class ReparoComum:
+    id: str
+    nome: str
+    itens: tuple[ItemComum, ...]
+
+
+@dataclass(frozen=True)
+class AnomaliaComum:
+    id: str
+    nome: str
+    reparos: tuple[ReparoComum, ...]
+
+
+def _itens(itens: Iterable[Mapping]) -> tuple[ItemComum, ...]:
+    servicos = (Servico(item, 0) for item in itens)
+    return tuple(ItemComum(s.item["id"], s.codigo, s.unidade, s.proprio) for s in servicos)
+
+
+@dataclass(frozen=True)
 class CatalogoComum:
     """Cadastro de anomalias e o que ele cita: composições e etapas."""
 
     anomalias: Mapping
     composicoes: Mapping[str, Mapping] = field(default_factory=dict)
     etapas: Mapping[str, Mapping] = field(default_factory=dict)
+    # Versão do catálogo na API, se veio de lá.
+    versao: int | None = None
 
     @classmethod
     def de_dicts(
@@ -143,17 +173,55 @@ class CatalogoComum:
         catalogo: Mapping,
         composicoes: Iterable[Mapping] = (),
         etapas: Iterable[Mapping] = (),
+        versao: int | None = None,
     ) -> CatalogoComum:
         """A partir dos JSON do ORC (anomalias, composições próprias e etapas)."""
         return cls(
             normalizar_catalogo(catalogo),
             {str(c.get("id")): c for c in composicoes},
             {str(e.get("id")): e for e in etapas},
+            versao,
         )
+
+    def lista(self) -> tuple[AnomaliaComum, ...]:
+        """As anomalias, com os reparos e os itens de cada uma."""
+        return tuple(
+            AnomaliaComum(
+                anomalia["id"],
+                nome,
+                tuple(
+                    ReparoComum(
+                        r["id"], r["nome"], _itens(itens_efetivos_reparo(r, self.etapas))
+                    )
+                    for r in anomalia["reparos"]
+                ),
+            )
+            for nome, anomalia in self.anomalias["anomalias"].items()
+        )
+
+    def etapas_fixas(self) -> tuple[ReparoComum, ...]:
+        """Serviços preliminares, pintura, entulho e limpeza. O id é a chave da etapa."""
+        return tuple(
+            ReparoComum(
+                meta["chave"],
+                self.anomalias[meta["chave"]]["nome"],
+                _itens(self.anomalias[meta["chave"]]["itens"]),
+            )
+            for meta in ETAPAS_ORCAMENTO_FIXAS
+        )
+
+    def nome_da_anomalia(self, referencia: str) -> str | None:
+        """Nome da anomalia com este id; na falta, com este nome."""
+        cadastro = self.anomalias["anomalias"]
+        for nome, anomalia in cadastro.items():
+            if anomalia["id"] == referencia:
+                return nome
+        return referencia if referencia in cadastro else None
 
     def perguntas(self, ocorrencia: OcorrenciaComum) -> tuple[str, ...]:
         """O que falta perguntar ao usuário para orçar a anomalia."""
-        reparo = obter_reparo(ocorrencia.anomalia, ocorrencia.reparo_id, self.anomalias)
+        nome = self.nome_da_anomalia(ocorrencia.anomalia)
+        reparo = obter_reparo(nome, ocorrencia.reparo_id, self.anomalias)
         return tuple(p["pergunta"] for p in perguntas_variaveis_reparo(reparo, self.etapas))
 
 
@@ -237,16 +305,17 @@ def _ocorrencias_para_dict(
     locais = {chave for chave, _rotulo in locais_do_rascunho(dados)}
     saida = []
     for indice, ocorrencia in enumerate(ocorrencias):
-        if obter_anomalia(ocorrencia.anomalia, catalogo.anomalias) is None:
+        nome = catalogo.nome_da_anomalia(ocorrencia.anomalia)
+        if nome is None:
             raise ErroOrcamento(f"Anomalia não encontrada no cadastro: {ocorrencia.anomalia}")
         if ocorrencia.local not in locais:
             raise ErroOrcamento(
-                f"{ocorrencia.anomalia}: o local {ocorrencia.local} não existe no condomínio."
+                f"{nome}: o local {ocorrencia.local} não existe no condomínio."
             )
         saida.append(
             {
                 "id": str(indice),
-                "nome": ocorrencia.anomalia,
+                "nome": nome,
                 "reparo_id": ocorrencia.reparo_id,
                 "percentual": _texto(ocorrencia.percentual),
                 "local": ocorrencia.local,

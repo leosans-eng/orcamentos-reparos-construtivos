@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import uuid
 from copy import deepcopy
 from datetime import datetime, timezone
 
@@ -13,6 +12,7 @@ from orc_motor.comum.calculos import (
     calcular_quantitativos,
     numero,
 )
+from orc_motor.identificadores import novo_id
 
 VERSAO_RASCUNHO = 6
 BDI_PADRAO = "30,62"
@@ -191,10 +191,6 @@ MEDIDAS_PADRAO = {
     "pe_direito_m": "2,60",
     "altura_platibanda_m": "1,00",
 }
-
-
-def novo_id() -> str:
-    return str(uuid.uuid4())
 
 
 def agora_iso() -> str:

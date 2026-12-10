@@ -1,0 +1,205 @@
+{
+  "tipo": "orccad",
+  "versao": 2,
+  "desenho": {
+    "externa": {
+      "pontos": [
+        {
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "x": 6.5,
+          "y": 0.0
+        },
+        {
+          "x": 6.5,
+          "y": 6.0
+        },
+        {
+          "x": 0.0,
+          "y": 6.0
+        }
+      ],
+      "fechado": true
+    },
+    "hall": {
+      "pontos": [],
+      "fechado": false
+    },
+    "paredes": [
+      {
+        "pontos": [
+          {
+            "x": 0.0,
+            "y": 3.2
+          },
+          {
+            "x": 6.5,
+            "y": 3.2
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 3.0,
+            "y": 3.2
+          },
+          {
+            "x": 3.0,
+            "y": 6.0
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 4.4,
+            "y": 0.0
+          },
+          {
+            "x": 4.4,
+            "y": 6.0
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 3.0,
+            "y": 4.2
+          },
+          {
+            "x": 4.4,
+            "y": 4.2
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 4.4,
+            "y": 1.2
+          },
+          {
+            "x": 6.5,
+            "y": 1.2
+          }
+        ],
+        "fechado": false
+      }
+    ],
+    "nomes_comodos": [
+      {
+        "x": 2.2,
+        "y": 1.6,
+        "nome": "Sala"
+      },
+      {
+        "x": 5.45,
+        "y": 2.2,
+        "nome": "Cozinha"
+      },
+      {
+        "x": 5.45,
+        "y": 0.6,
+        "nome": "Área de Serviço"
+      },
+      {
+        "x": 5.45,
+        "y": 4.6,
+        "nome": "Dormitório 2"
+      },
+      {
+        "x": 1.5,
+        "y": 4.6,
+        "nome": "Dormitório 1"
+      },
+      {
+        "x": 3.7,
+        "y": 5.1,
+        "nome": "Banheiro"
+      },
+      {
+        "x": 3.7,
+        "y": 3.7,
+        "nome": "Circulação"
+      }
+    ],
+    "espessura_externa_m": 0.15,
+    "espessura_interna_m": 0.08,
+    "portas": [
+      {
+        "dobradica": {
+          "x": 3.0,
+          "y": 3.29
+        },
+        "batente": {
+          "x": 3.0,
+          "y": 4.09
+        },
+        "abre_para_esquerda": true
+      },
+      {
+        "dobradica": {
+          "x": 0.0,
+          "y": 0.35000000000000053
+        },
+        "batente": {
+          "x": 0.0,
+          "y": 1.1500000000000004
+        },
+        "abre_para_esquerda": false
+      },
+      {
+        "dobradica": {
+          "x": 4.3100000000000005,
+          "y": 4.2
+        },
+        "batente": {
+          "x": 3.6100000000000003,
+          "y": 4.2
+        },
+        "abre_para_esquerda": false
+      },
+      {
+        "dobradica": {
+          "x": 4.4,
+          "y": 3.29
+        },
+        "batente": {
+          "x": 4.4,
+          "y": 4.09
+        },
+        "abre_para_esquerda": false
+      },
+      {
+        "dobradica": {
+          "x": 4.4,
+          "y": 3.16
+        },
+        "batente": {
+          "x": 4.4,
+          "y": 2.3600000000000003
+        },
+        "abre_para_esquerda": true
+      },
+      {
+        "dobradica": {
+          "x": 6.35,
+          "y": 1.2
+        },
+        "batente": {
+          "x": 5.55,
+          "y": 1.2
+        },
+        "abre_para_esquerda": true
+      }
+    ]
+  }
+}

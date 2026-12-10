@@ -1,24 +1,32 @@
 """Arquivos de desenho do ORCCAD avulso (aberto pelo Hub).
 
-O arquivo .orccad é um JSON simples:
-    {"tipo": "orccad", "versao": 1, "desenho": {"externa": {...}, "hall": {...}}}
+O formato do .orccad (e a checagem da versão) fica em orc_motor.desenho.arquivo;
+aqui só a parte de disco: pasta padrão, leitura e gravação segura.
 """
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 from app_paths import orccad_desenhos_dir
+from orc_motor.desenho.arquivo import (
+    EXTENSAO,
+    ErroOrccad,
+    gravar_orccad,
+    ler_orccad_dados,
+)
 
-EXTENSAO = ".orccad"
-TIPO_ARQUIVO = "orccad"
-VERSAO_ARQUIVO = 1
+# Nome antigo do erro, usado pelas telas.
+DesenhoORCCADError = ErroOrccad
 
-
-class DesenhoORCCADError(Exception):
-    """Erro com mensagem pronta para mostrar ao usuário."""
+__all__ = [
+    "EXTENSAO",
+    "DesenhoORCCADError",
+    "carregar_desenho",
+    "pasta_desenhos",
+    "salvar_desenho",
+]
 
 
 def pasta_desenhos() -> Path:
@@ -31,33 +39,20 @@ def salvar_desenho(desenho: dict, caminho) -> None:
     Escreve primeiro num arquivo temporário e só depois troca pelo definitivo.
     """
     caminho = Path(caminho)
-    dados = {"tipo": TIPO_ARQUIVO, "versao": VERSAO_ARQUIVO, "desenho": desenho}
     temporario = caminho.with_name(caminho.name + ".tmp")
     with open(temporario, "w", encoding="utf-8") as arquivo:
-        json.dump(dados, arquivo, ensure_ascii=False, indent=2)
+        arquivo.write(gravar_orccad(desenho))
     os.replace(temporario, caminho)
 
 
 def carregar_desenho(caminho) -> dict:
-    """Lê um arquivo .orccad e devolve o desenho ({externa, hall})."""
-    caminho = Path(caminho)
+    """Lê um arquivo .orccad e devolve o desenho ({externa, hall, ...})."""
     try:
-        with open(caminho, encoding="utf-8") as arquivo:
-            dados = json.load(arquivo)
+        conteudo = Path(caminho).read_text(encoding="utf-8")
     except FileNotFoundError:
-        raise DesenhoORCCADError("O arquivo não foi encontrado.") from None
+        raise ErroOrccad("O arquivo não foi encontrado.") from None
+    except UnicodeDecodeError:
+        raise ErroOrccad("O arquivo está danificado ou não é um desenho do ORCCAD.") from None
     except OSError as exc:
-        raise DesenhoORCCADError(f"Não foi possível ler o arquivo:\n{exc}") from None
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        raise DesenhoORCCADError(
-            "O arquivo está danificado ou não é um desenho do ORCCAD."
-        ) from None
-
-    if not isinstance(dados, dict) or dados.get("tipo") != TIPO_ARQUIVO:
-        raise DesenhoORCCADError("Este arquivo não é um desenho do ORCCAD.")
-    desenho = dados.get("desenho")
-    if not isinstance(desenho, dict):
-        raise DesenhoORCCADError(
-            "O arquivo está danificado ou não é um desenho do ORCCAD."
-        )
-    return desenho
+        raise ErroOrccad(f"Não foi possível ler o arquivo:\n{exc}") from None
+    return ler_orccad_dados(conteudo)

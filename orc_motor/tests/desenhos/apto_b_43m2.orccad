@@ -1,0 +1,149 @@
+{
+  "tipo": "orccad",
+  "versao": 1,
+  "desenho": {
+    "externa": {
+      "pontos": [
+        {
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "x": 7.8,
+          "y": 0.0
+        },
+        {
+          "x": 7.8,
+          "y": 5.5
+        },
+        {
+          "x": 0.0,
+          "y": 5.5
+        }
+      ],
+      "fechado": true
+    },
+    "hall": {
+      "pontos": [],
+      "fechado": false
+    },
+    "paredes": [
+      {
+        "pontos": [
+          {
+            "x": 0.0,
+            "y": 2.6
+          },
+          {
+            "x": 7.8,
+            "y": 2.6
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 2.8,
+            "y": 2.6
+          },
+          {
+            "x": 2.8,
+            "y": 5.5
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 4.0,
+            "y": 2.6
+          },
+          {
+            "x": 4.0,
+            "y": 5.5
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 2.8,
+            "y": 3.8
+          },
+          {
+            "x": 4.0,
+            "y": 3.8
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 6.6,
+            "y": 2.6
+          },
+          {
+            "x": 6.6,
+            "y": 5.5
+          }
+        ],
+        "fechado": false
+      },
+      {
+        "pontos": [
+          {
+            "x": 4.6,
+            "y": 0.0
+          },
+          {
+            "x": 4.6,
+            "y": 2.6
+          }
+        ],
+        "fechado": false
+      }
+    ],
+    "nomes_comodos": [
+      {
+        "x": 2.3,
+        "y": 1.3,
+        "nome": "Sala"
+      },
+      {
+        "x": 6.199999999999999,
+        "y": 1.3,
+        "nome": "Cozinha"
+      },
+      {
+        "x": 1.4,
+        "y": 4.05,
+        "nome": "Dormitório 1"
+      },
+      {
+        "x": 3.4,
+        "y": 3.2,
+        "nome": "Circulação"
+      },
+      {
+        "x": 3.4,
+        "y": 4.65,
+        "nome": "Banheiro"
+      },
+      {
+        "x": 5.3,
+        "y": 4.05,
+        "nome": "Dormitório 2"
+      },
+      {
+        "x": 7.199999999999999,
+        "y": 4.05,
+        "nome": "Área de Serviço"
+      }
+    ],
+    "espessura_paredes_m": 0.15
+  }
+}

@@ -6,7 +6,6 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from core.desenho_geometria import ResultadoDesenho
 from core.orccad_storage import (
     EXTENSAO,
     DesenhoORCCADError,
@@ -14,13 +13,14 @@ from core.orccad_storage import (
     pasta_desenhos,
     salvar_desenho,
 )
+from orc_motor.desenho.geometria import ResultadoDesenho
+from orc_motor.desenho.medidas import medidas_dos_resultados
 from ui.desenho_2d import (
     CAMPOS_DESENHO_AREA_COMUM,
     PainelDesenho2D,
     criar_campo_nome_comodo,
     foco_no_campo_nome,
     nome_do_campo,
-    valor_para_campo,
 )
 from ui.icones import criar_botao_ttk_com_icone
 from ui.temas import aplicar_chrome_dialogo, aplicar_tema, cores_tema, estilos_botao
@@ -28,6 +28,7 @@ from ui.widgets import (
     aplicar_icone_janela,
     centralizar_janela,
     formatar_decimal_br,
+    formatar_quantidade_edicao,
     parse_decimal_br,
     preparar_toplevel,
     vincular_tooltip,
@@ -37,17 +38,16 @@ from ui.widgets import (
 def valores_campos_desenho(
     resultados: dict[str, ResultadoDesenho | None] | ResultadoDesenho | None,
 ) -> dict[str, str]:
-    """Preenche campos conforme a camada (externa / hall)."""
+    """Texto dos campos da Área Comum; as medidas vêm do orc_motor."""
     if resultados is None:
         return {}
     if isinstance(resultados, ResultadoDesenho):
         resultados = {"externa": resultados, "hall": None}
-    saida = {}
-    for chave, _rotulo, tipo, camada in CAMPOS_DESENHO_AREA_COMUM:
-        texto = valor_para_campo(resultados.get(camada), tipo)
-        if texto:
-            saida[chave] = texto
-    return saida
+    medidas = medidas_dos_resultados(resultados.get("externa"), resultados.get("hall"))
+    return {
+        chave: formatar_quantidade_edicao(valor, 2)
+        for chave, valor in medidas.preenchidas().items()
+    }
 
 
 class JanelaORCCAD:
@@ -306,10 +306,12 @@ class JanelaORCCAD:
             return
         comodos = self.painel.comodos()
         tem_paredes = self.painel.tem_paredes()
-        espessura = self.painel.espessura_paredes
+        espessuras = (self.painel.espessura_externa, self.painel.espessura_interna)
+        com_espessura = self.painel.desenho().tem_espessura
         assinatura = (
             tem_paredes,
-            espessura,
+            espessuras,
+            com_espessura,
             tuple(
                 (c.nome, round(c.area_exibida, 4), round(c.perimetro_exibido, 4))
                 for c in comodos
@@ -333,32 +335,46 @@ class JanelaORCCAD:
         self._linhas_comodos.append(separador)
         linha += 1
 
-        # Espessura das paredes (0 = medidas pelo eixo das paredes).
-        rotulo_esp = ttk.Label(tabela, text="Espessura das paredes")
-        rotulo_esp.grid(row=linha, column=0, sticky="w", padx=(0, 12), pady=(0, 6))
-        quadro_esp = ttk.Frame(tabela)
-        quadro_esp.grid(row=linha, column=1, columnspan=2, sticky="e", pady=(0, 6))
-        var_esp = tk.StringVar(value=formatar_decimal_br(espessura * 100, 1))
-        entrada_esp = ttk.Entry(quadro_esp, textvariable=var_esp, width=5, justify="right")
-        entrada_esp.pack(side="left")
-        ttk.Label(quadro_esp, text=" cm").pack(side="left")
-        vincular_tooltip(
-            entrada_esp,
-            "Desconta as paredes das medidas dos cômodos.\n"
-            "A linha Externa é a face de fora: a parede fica toda para dentro.\n"
-            "Paredes internas são o eixo: metade para cada lado.\n"
-            "0 = medidas pelo eixo.",
-        )
-        entrada_esp.bind("<Return>", lambda _e: self._aplicar_espessura(var_esp))
-        entrada_esp.bind("<KP_Enter>", lambda _e: self._aplicar_espessura(var_esp))
-        entrada_esp.bind("<FocusOut>", lambda _e: self._aplicar_espessura(var_esp))
-        self._linhas_comodos += [rotulo_esp, quadro_esp]
-        linha += 1
+        # Espessura geral das paredes (0 = medidas pelo eixo das paredes).
+        for tipo, texto, valor, dica in (
+            (
+                "externa",
+                "Paredes externas",
+                espessuras[0],
+                "Espessura de todas as paredes externas.\n"
+                "A linha Externa é a face de fora: a parede fica toda para dentro.\n"
+                "0 = sem descontar.",
+            ),
+            (
+                "interna",
+                "Paredes internas",
+                espessuras[1],
+                "Espessura de todas as paredes internas.\n"
+                "Elas são desenhadas pelo eixo: metade para cada lado.\n"
+                "Para uma parede diferente, clique nela com o botão direito.\n"
+                "0 = sem descontar.",
+            ),
+        ):
+            rotulo_esp = ttk.Label(tabela, text=texto)
+            rotulo_esp.grid(row=linha, column=0, sticky="w", padx=(0, 12), pady=(0, 4))
+            quadro_esp = ttk.Frame(tabela)
+            quadro_esp.grid(row=linha, column=1, columnspan=2, sticky="e", pady=(0, 4))
+            var_esp = tk.StringVar(value=formatar_decimal_br(valor * 100, 1))
+            entrada_esp = ttk.Entry(quadro_esp, textvariable=var_esp, width=5, justify="right")
+            entrada_esp.pack(side="left")
+            ttk.Label(quadro_esp, text=" cm").pack(side="left")
+            vincular_tooltip(entrada_esp, dica)
+            for evento in ("<Return>", "<KP_Enter>", "<FocusOut>"):
+                entrada_esp.bind(
+                    evento, lambda _e, t=tipo, v=var_esp: self._aplicar_espessura(t, v)
+                )
+            self._linhas_comodos += [rotulo_esp, quadro_esp]
+            linha += 1
 
         titulo = ttk.Label(tabela, text="Cômodos", font=("Segoe UI", 9, "bold"))
         titulo.grid(row=linha, column=0, sticky="w", pady=(0, 2))
         self._linhas_comodos.append(titulo)
-        if espessura > 0:
+        if com_espessura:
             for coluna, texto in ((1, "Área útil"), (2, "Perím. útil")):
                 cabecalho = ttk.Label(tabela, text=texto, foreground=cores.texto_suave)
                 cabecalho.grid(row=linha, column=coluna, sticky="e", pady=(0, 2))
@@ -373,7 +389,7 @@ class JanelaORCCAD:
             self._linhas_comodos.append(aviso)
             return
 
-        sufixo = " útil" if espessura > 0 else ""
+        sufixo = " útil" if com_espessura else ""
         for indice, comodo in enumerate(comodos):
             nome = ttk.Label(tabela, text=comodo.nome, cursor="xterm")
             nome.grid(row=linha, column=0, sticky="w", padx=(0, 12), pady=1)
@@ -423,17 +439,18 @@ class JanelaORCCAD:
             celula.grid(row=linha, column=coluna, sticky="e", pady=(4, 0))
             self._linhas_comodos.append(celula)
 
-    def _aplicar_espessura(self, var: tk.StringVar):
+    def _aplicar_espessura(self, tipo: str, var: tk.StringVar):
         texto = var.get().strip() or "0"
         try:
             cm = parse_decimal_br(texto)
         except ValueError:
             cm = -1
+        atual = self.painel.espessura_externa if tipo == "externa" else self.painel.espessura_interna
         if cm < 0 or cm > 100:
-            var.set(formatar_decimal_br(self.painel.espessura_paredes * 100, 1))
+            var.set(formatar_decimal_br(atual * 100, 1))
             self._mostrar_feedback("Espessura inválida: use de 0 a 100 cm.")
             return "break"
-        self.painel.definir_espessura(cm / 100.0)
+        self.painel.definir_espessura(tipo, cm / 100.0)
         return "break"
 
     def _editar_nome_comodo(self, indice: int, rotulo: ttk.Label):
@@ -707,8 +724,9 @@ class JanelaORCCAD:
         self._atualizar_arquivo()
         self._atualizar_comodos()
 
-        for chave, (var, tipo, camada) in self._vars_campos.items():
-            texto = valor_para_campo(self._resultados.get(camada), tipo)
+        textos = valores_campos_desenho(self._resultados)
+        for chave, (var, tipo, _camada) in self._vars_campos.items():
+            texto = textos.get(chave)
             if not texto:
                 var.set("—")
                 continue

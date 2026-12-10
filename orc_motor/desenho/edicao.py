@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Iterable, Sequence
 
-from core.desenho_geometria import Ponto, unidade_direcao
+from orc_motor.desenho.geometria import Ponto, unidade_direcao
 
 Camadas = dict[str, dict]
 Selecao = set[tuple[str, int]]
@@ -92,7 +92,8 @@ def vertices_da_selecao(camadas: Camadas, selecao: Iterable[tuple[str, int]]) ->
 
 def copiar_camadas(camadas: Camadas) -> Camadas:
     return {
-        nome: {"pontos": list(dados["pontos"]), "fechado": bool(dados["fechado"])}
+        # Outras chaves (ex.: "espessura" de uma parede) vão junto.
+        nome: {**dados, "pontos": list(dados["pontos"]), "fechado": bool(dados["fechado"])}
         for nome, dados in camadas.items()
     }
 

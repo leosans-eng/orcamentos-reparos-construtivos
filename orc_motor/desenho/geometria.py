@@ -689,17 +689,25 @@ def desenho_camadas_para_dict(
     externa_fechado: bool,
     hall_pontos: Sequence[Ponto],
     hall_fechado: bool,
-    paredes: Sequence[tuple[Sequence[Ponto], bool]] = (),
+    paredes: Sequence[tuple] = (),
 ) -> dict:
+    """Cada parede: (pontos, fechado) ou (pontos, fechado, espessura_m ou None)."""
     dados = {
         "externa": camada_para_dict(externa_pontos, fechado=externa_fechado),
         "hall": camada_para_dict(hall_pontos, fechado=hall_fechado),
     }
-    paredes = [(pts, fechado) for pts, fechado in paredes if len(pts) >= 2]
-    if paredes:
-        dados["paredes"] = [
-            camada_para_dict(pts, fechado=fechado) for pts, fechado in paredes
-        ]
+    saida = []
+    for parede in paredes:
+        pts, fechado = parede[0], parede[1]
+        if len(pts) < 2:
+            continue
+        item = camada_para_dict(pts, fechado=fechado)
+        espessura = parede[2] if len(parede) > 2 else None
+        if espessura is not None:
+            item["espessura_m"] = float(espessura)
+        saida.append(item)
+    if saida:
+        dados["paredes"] = saida
     return dados
 
 

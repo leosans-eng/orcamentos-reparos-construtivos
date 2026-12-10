@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from math import atan2
 from typing import Sequence
 
-from core.desenho_geometria import (
+from orc_motor.desenho.geometria import (
     Ponto,
     distancia,
     normal_esquerda,
@@ -201,38 +201,36 @@ def ponto_dentro(p: Ponto, comodo: Comodo) -> bool:
     return _dentro(p, comodo.pontos) and not any(_dentro(p, f) for f in comodo.furos)
 
 
+# Um lado de cômodo "está" numa linha desenhada se for paralelo a ela e o meio
+# do lado ficar a até esta distância (cobre as pontas encostadas por TOLERANCIA_M).
+_TOL_LADO_NA_LINHA_M = TOLERANCIA_M
+
+
 def medidas_uteis(
     comodo: Comodo,
-    segmentos_externa: Sequence[tuple[Ponto, Ponto]],
-    espessura: float,
+    recuos: Sequence[tuple[Ponto, Ponto, float]],
+    recuo_padrao: float,
 ) -> tuple[float, float, tuple[Ponto, ...]] | None:
     """Área, perímetro e contorno do cômodo descontando as paredes.
 
-    A linha EXTERNA é a face de fora do prédio: a parede inteira fica para
-    dentro. Paredes internas são desenhadas pelo eixo: metade para cada lado.
-    Devolve None se o cômodo for estreito demais para a espessura.
+    `recuos`: cada linha desenhada (a, b) e quanto a parede dela avança para
+    dentro do cômodo. Linha Externa = espessura inteira (é a face de fora);
+    parede interna = metade da espessura (é o eixo). Lado que não está em
+    nenhuma linha da lista usa `recuo_padrao`.
+    Devolve None se o cômodo for estreito demais para as paredes.
     """
-    if espessura <= 0:
-        return comodo.area_m2, comodo.perimetro_m, comodo.pontos
     face = list(comodo.pontos)
-    recuos = []
-    for i, a in enumerate(face):
-        b = face[(i + 1) % len(face)]
-        na_externa = any(
-            distancia(a, ponto_no_segmento(a, c, d)) < 1e-6
-            and distancia(b, ponto_no_segmento(b, c, d)) < 1e-6
-            for c, d in segmentos_externa
-        )
-        recuos.append(espessura if na_externa else espessura / 2.0)
-    util = _recuar(face, recuos)
+    util = _recuar(face, [_recuo_do_lado(a, b, recuos, recuo_padrao) for a, b in _lados(face)])
     if util is None:
         return None
     area = _area_com_sinal(util)
     perim = _perimetro(util)
     for furo in comodo.furos:
-        # Ilha: a parede em volta dela cresce para fora (metade da espessura).
+        # Ilha: a parede em volta dela cresce para fora do furo.
         anti = list(reversed(furo))
-        maior = _recuar(anti, [-espessura / 2.0] * len(anti))
+        maior = _recuar(
+            anti, [-_recuo_do_lado(a, b, recuos, recuo_padrao) for a, b in _lados(anti)]
+        )
         if maior is None:
             continue
         area -= _area_com_sinal(maior)
@@ -240,6 +238,32 @@ def medidas_uteis(
     if area <= 0:
         return None
     return area, perim, tuple(util)
+
+
+def _lados(pts: Sequence[Ponto]) -> list[tuple[Ponto, Ponto]]:
+    return [(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))]
+
+
+def _recuo_do_lado(
+    a: Ponto, b: Ponto, recuos: Sequence[tuple[Ponto, Ponto, float]], padrao: float
+) -> float:
+    """Recuo da linha mais próxima que contém o lado a→b (em caso de empate, a 1ª)."""
+    comp = distancia(a, b)
+    if comp < 1e-9:
+        return padrao
+    meio = Ponto((a.x + b.x) / 2, (a.y + b.y) / 2)
+    melhor: tuple[float, float] | None = None
+    for c, d, recuo in recuos:
+        comp_linha = distancia(c, d)
+        if comp_linha < 1e-9:
+            continue
+        seno = abs((b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x)) / (comp * comp_linha)
+        if seno > 0.02:
+            continue  # não é paralela
+        dist = distancia(meio, ponto_no_segmento(meio, c, d))
+        if dist <= _TOL_LADO_NA_LINHA_M and (melhor is None or dist < melhor[0] - 1e-9):
+            melhor = (dist, recuo)
+    return padrao if melhor is None else melhor[1]
 
 
 def _recuar(pts: list[Ponto], recuos: list[float]) -> list[Ponto] | None:

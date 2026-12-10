@@ -5,7 +5,6 @@ from __future__ import annotations
 import html as htmlmod
 import os
 import re
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,22 +15,10 @@ from core.idebras_secrets import (
     carregar_credenciais_empacotadas,
     usar_apenas_credenciais_empacotadas,
 )
+from orc_motor.comodos import comodo_do_ambiente, normalizar_ambiente
 
 URL_IDEBRAS_PADRAO = "http://andreserver:5050"
 TIMEOUT = 30
-
-MAPA_AMBIENTES_ORC = {
-    "SALA": "Sala",
-    "DORMITORIO 1": "Dormitório 1",
-    "DORMITORIO 2": "Dormitório 2",
-    "BANHEIRO": "Banheiro",
-    "COZINHA": "Cozinha",
-    "AREA DE SERVICO": "Área de Serviço",
-    "AREA EXTERNA": "Área Externa",
-    "VARANDA": "Varanda",
-    "CIRCULACAO": "Circulação",
-    "RESIDENCIA INTEIRA": "Residência Inteira",
-}
 
 
 class IdebrasError(RuntimeError):
@@ -65,7 +52,7 @@ class AmbienteIdebras:
 
     @property
     def comodo_orc(self) -> str | None:
-        return mapear_ambiente_orc(self.ambiente)
+        return comodo_do_ambiente(self.ambiente)
 
 
 @dataclass(frozen=True)
@@ -156,26 +143,6 @@ def carregar_credenciais_idebras(caminho: Path | None = None) -> dict[str, str]:
     if lidas["url"] == URL_IDEBRAS_PADRAO and empacotadas.get("url"):
         lidas["url"] = empacotadas["url"].rstrip("/")
     return lidas
-
-
-def normalizar_ambiente(texto: str) -> str:
-    if texto is None:
-        return ""
-    texto = htmlmod.unescape(str(texto)).strip()
-    texto = unicodedata.normalize("NFKD", texto)
-    texto = "".join(c for c in texto if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", texto).upper()
-
-
-def mapear_ambiente_orc(nome_idebras: str) -> str | None:
-    chave = normalizar_ambiente(nome_idebras)
-    if chave in MAPA_AMBIENTES_ORC:
-        return MAPA_AMBIENTES_ORC[chave]
-    if chave.startswith("COZINHA/") and "AREA DE SERVICO" in chave:
-        return "Cozinha"
-    if chave.startswith("CIRCULACAO"):
-        return "Circulação"
-    return None
 
 
 def parse_decimal_br(texto: str) -> float:

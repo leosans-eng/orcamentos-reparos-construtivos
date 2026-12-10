@@ -9,6 +9,7 @@ from typing import Any
 
 from app_paths import anomalias_area_privativa_path, anomalias_area_privativa_path_gravacao
 from core import catalogos_anomalias_storage as catalogos
+from orc_motor.comodos import COMODOS_PRIVATIVA as COMODOS_AREA_PRIVATIVA
 
 TIPOS_CALCULO = (
     "area_piso",
@@ -29,19 +30,6 @@ ROTULOS_TIPO_CALCULO = {
 }
 
 UNIDADES_COMUNS = ("m²", "m", "m³", "H", "Un", "un", "KG", "L")
-
-COMODOS_AREA_PRIVATIVA = (
-    "Sala",
-    "Circulação",
-    "Dormitório 1",
-    "Dormitório 2",
-    "Banheiro",
-    "Cozinha",
-    "Área de Serviço",
-    "Área Externa",
-    "Varanda",
-    "Residência Inteira",
-)
 
 
 def comodos_permitidos_anomalia(dados_anomalia: dict[str, Any] | None, todos=None) -> list[str]:

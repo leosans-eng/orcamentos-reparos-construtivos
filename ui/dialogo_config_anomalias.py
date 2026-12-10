@@ -8,7 +8,6 @@ from tkinter import messagebox, ttk
 
 from core import catalogos_anomalias_storage as catalogos
 from core.catalogos_anomalias_storage import CatalogoAnomaliasError
-from core.secoes_privativa import grupo_do_titulo, titulo_do_grupo, titulos_padrao
 from core.vicios_storage import (
     COMODOS_AREA_PRIVATIVA,
     ROTULOS_TIPO_CALCULO,
@@ -18,6 +17,7 @@ from core.vicios_storage import (
     nova_etapa,
     salvar_vicios,
 )
+from orc_motor.privativa import grupo_do_titulo, titulo_do_grupo, titulos_padrao
 from ui.icones import criar_botao_ttk_com_icone
 from ui.temas import aplicar_chrome_dialogo, texto_contraste
 from ui.widgets import (

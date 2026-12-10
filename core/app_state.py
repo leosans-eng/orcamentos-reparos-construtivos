@@ -33,16 +33,6 @@ INTERVALO_FILA_UI_MS = 80
 # Sem servidor da SINAPI, nova tentativa a cada minuto.
 INTERVALO_RECONEXAO_SINAPI_MS = 60_000
 
-NOMES_GRUPOS_REPARO = {
-    "reparo_pisos_ceramicos": "Reparo de Pisos Cerâmicos",
-    "reparo_azulejos": "Reparo de Azulejos",
-    "reparo_trincas": "Intervenção de fissuras e trincas",
-    "reparo_esquadrias": "Reparo de infiltrações por esquadrias",
-    "reparo_umidade_teto": "Reparo de umidade no teto",
-    "reparo_umidade_parede": "Reparo de umidade na parede",
-    "reparo_dr": "Instalação de Dispositivo DR",
-}
-
 
 def cor_estado_sinapi(estado: str, cores) -> str:
     """Cor do quadradinho da SINAPI (rodapé e Configurações)."""

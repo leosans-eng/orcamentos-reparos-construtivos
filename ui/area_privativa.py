@@ -20,11 +20,18 @@ from core.idebras_client import (
     normalizar_ambiente,
 )
 from core.municipios_br import resolver_uf_conjunto
-from core.orcamento_customizado import arredondar, totais_com_bdi, valor_linha
-from core.secoes_privativa import grupo_do_titulo, organizar_secoes
 from core.sinapi_busca import obter_item_sinapi
 from core.ui_prefs import definir_pref, obter_pref
 from core.vicios_storage import COMODOS_AREA_PRIVATIVA, comodos_permitidos_anomalia, nomes_anomalias
+from orc_motor.orcamento import Parametros, Preco, TabelaPrecos
+from orc_motor.privativa import (
+    MedidasComodo,
+    Ocorrencia,
+    catalogo_de_dict,
+    codigos_necessarios,
+    orcar_unidade,
+    previa_da_ocorrencia,
+)
 from ui.dialogo_admin_usuarios import usuario_atual_eh_admin
 from ui.dialogo_ambientes_planta import DialogoAmbientesPlanta
 from ui.dialogo_config_anomalias import DialogoConfigAnomalias
@@ -1095,61 +1102,78 @@ def criar_area_privativa(parent, ctx, on_voltar):
         except ValueError:
             return 0
 
-    def calcular_quantidade(etapa, medidas):
+    def precos_do_estado(ocorrencias, parametros):
+        """Preços do estado escolhido. Só busca os códigos deste orçamento."""
+        estado = combo_estado.get().strip()
+        itens = {}
+        if estado:
+            for codigo in codigos_necessarios(ocorrencias, catalogo_atual(), parametros):
+                linha = linha_sinapi_codigo(codigo, estado)
+                if linha is not None:
+                    itens[codigo] = Preco(float(linha.get("custo") or 0), linha.get("descricao", ""))
+        return TabelaPrecos(itens, uf=estado)
 
-        tipo = etapa["tipo_calculo"]
+    def catalogo_atual():
+        return catalogo_de_dict(ctx.dados_json)
 
-        if tipo == "area_piso":
-            return medidas["piso"] * etapa.get("coeficiente", 1)
+    def ocorrencia_da_lista(item):
+        return Ocorrencia(item["vicio"], tuple(item["comodos"]))
 
-        if tipo == "area_rev_arg":
-            return medidas["rev_arg"] * etapa.get("coeficiente", 1)
+    def medidas_usadas(ocorrencias, *, estrito=False):
+        """Medidas dos cômodos que têm anomalia. Com estrito=True, erros viram ValueError."""
+        medidas = []
+        for nome in dict.fromkeys(c for o in ocorrencias for c in o.comodos):
+            try:
+                medidas.append(MedidasComodo(nome, **medidas_do_comodo(nome, estrito=estrito)))
+            except ValueError as exc:
+                raise ValueError(f"Erro ao ler medidas do cômodo {nome}") from exc
+        return medidas
 
-        if tipo == "area_rev_cer":
-            return medidas["rev_cer"] * etapa.get("coeficiente", 1)
+    def parametros_da_tela(*, estrito=False):
+        def ler(entrada, erro):
+            if not estrito:
+                return ler_float_seguro(entrada)
+            try:
+                return float(entrada.get().replace(",", "."))
+            except ValueError as exc:
+                raise ValueError(erro) from exc
 
-        if tipo == "perimetro":
-            return medidas.get("perimetro", 0) * etapa.get("coeficiente", 1)
+        return Parametros(
+            bdi_percent=ler(entrada_bdi, "BDI inválido."),
+            aluguel=ler(entrada_aluguel, "Valor de aluguel inválido."),
+            incluir_eventuais=var_eventuais.get(),
+            incluir_acompanhamento=var_acompanhamento.get(),
+            casas_quantidade=CASAS_QTD_PRIVATIVA,
+        )
 
-        if tipo == "por_comodo":
-            return etapa["coeficiente"]
+    def orcamento_da_tela(*, estrito=False):
+        """O mesmo orçamento do rodapé e da planilha, calculado pelo orc_motor."""
+        catalogo = catalogo_atual()
+        ocorrencias = [ocorrencia_da_lista(i) for i in lista_anomalias if isinstance(i, dict)]
+        if not estrito:
+            ocorrencias = [o for o in ocorrencias if o.anomalia in catalogo.anomalias]
+        parametros = parametros_da_tela(estrito=estrito)
+        return orcar_unidade(
+            medidas_usadas(ocorrencias, estrito=estrito),
+            ocorrencias,
+            catalogo,
+            precos_do_estado(ocorrencias, parametros),
+            parametros,
+        )
 
-        if tipo == "fixo":
-            return etapa["coeficiente"]
-
-        return 0
+    def previa_da_lista(item):
+        ocorrencia = ocorrencia_da_lista(item)
+        parametros = parametros_da_tela()
+        return previa_da_ocorrencia(
+            ocorrencia,
+            medidas_usadas([ocorrencia]),
+            catalogo_atual(),
+            precos_do_estado([ocorrencia], parametros),
+            parametros,
+        )
 
     def calcular_subtotal_anomalia(item):
-
-        total = 0
-
-        nome_anomalia = item["vicio"]
-        dados_anomalia = ctx.dados_json.get("anomalias", {}).get(nome_anomalia)
-        if not dados_anomalia:
-            return 0
-        etapas = dados_anomalia.get("etapas", [])
-
-        for comodo in item["comodos"]:
-
-            medidas = medidas_do_comodo(comodo)
-
-            for etapa in etapas:
-
-                quantidade = calcular_quantidade(etapa, medidas)
-
-                codigo = str(etapa["codigo_sinapi"])
-
-                estado = combo_estado.get()
-
-                linha_sinapi = linha_sinapi_codigo(codigo, estado)
-                if linha_sinapi is not None:
-                    valor = linha_sinapi.get("custo", 0)
-                else:
-                    valor = 0
-
-                total += valor_linha(valor, quantidade, CASAS_QTD_PRIVATIVA)
-
-        return total
+        return float(sum(p.linha.total for p in previa_da_lista(item)))
 
     def medidas_do_comodo(comodo, *, estrito=False):
         ler = ler_float if estrito else ler_float_seguro
@@ -1163,45 +1187,20 @@ def criar_area_privativa(parent, ctx, on_voltar):
         return medidas
 
     def montar_linhas_previa(item):
-        linhas = []
-        nome_anomalia = item["vicio"]
-        dados_anomalia = ctx.dados_json.get("anomalias", {}).get(nome_anomalia) or {}
-        etapas = dados_anomalia.get("etapas") or []
-        estado = combo_estado.get().strip()
-        repintura_executada = set()
-        for comodo in item["comodos"]:
-            medidas = medidas_do_comodo(comodo)
-            for etapa in etapas:
-                quantidade = calcular_quantidade(etapa, medidas)
-                codigo = str(etapa.get("codigo_sinapi", "")).strip()
-                grupo_planilha = etapa.get("grupo_planilha", "")
-                if grupo_planilha == "repintura":
-                    chave = (comodo, codigo)
-                    if chave in repintura_executada:
-                        continue
-                    repintura_executada.add(chave)
-                linha_sinapi = linha_sinapi_codigo(codigo, estado) if estado else None
-                if linha_sinapi is not None:
-                    descricao = linha_sinapi.get("descricao", "")
-                    valor = linha_sinapi.get("custo", 0)
-                else:
-                    descricao = (
-                        "Selecione um Estado"
-                        if not estado
-                        else "Código não encontrado"
-                    )
-                    valor = 0
-                linhas.append({
-                    "comodo": comodo,
-                    "codigo": codigo,
-                    "descricao": descricao,
-                    "unidade": etapa.get("unidade", ""),
-                    "quantidade": quantidade,
-                    "valor_unit": valor,
-                    "total": valor_linha(valor, quantidade, CASAS_QTD_PRIVATIVA),
-                    "grupo": grupo_planilha,
-                })
-        return linhas
+        sem_estado = not combo_estado.get().strip()
+        return [
+            {
+                "comodo": p.comodo,
+                "codigo": p.linha.codigo,
+                "descricao": "Selecione um Estado" if sem_estado else p.linha.descricao,
+                "unidade": p.linha.unidade,
+                "quantidade": float(p.linha.quantidade),
+                "valor_unit": float(p.linha.preco_unitario),
+                "total": float(p.linha.total),
+                "grupo": p.grupo_planilha,
+            }
+            for p in previa_da_lista(item)
+        ]
 
     def abrir_previa_anomalia(item):
         if not item:
@@ -1237,88 +1236,8 @@ def criar_area_privativa(parent, ctx, on_voltar):
     tree_anomalias.bind("<ButtonRelease-1>", ao_clicar_previa)
     tree_anomalias.bind("<Motion>", ao_mover_lista)
 
-    def linhas_itens_orcamento(estado, *, estrito=False):
-        """Itens do orçamento como vão para a planilha.
-
-        Um por anomalia e código (cômodos somados; a repintura entra uma vez
-        por cômodo), com a quantidade em 2 casas e o total pela regra única de
-        arredondamento. A tela usa esta mesma lista, então o rodapé mostra o
-        mesmo total da planilha. Com estrito=True, erros viram ValueError.
-        """
-        agrupadas = {}
-
-        def somar(anomalia, grupo_planilha, codigo, unidade, quantidade):
-            linha_sinapi = linha_sinapi_codigo(codigo, estado) if estado else None
-            if linha_sinapi is not None:
-                descricao = linha_sinapi.get("descricao", "")
-                valor = linha_sinapi.get("custo", 0)
-            else:
-                descricao = "Código não encontrado"
-                valor = 0
-            chave = (anomalia, grupo_planilha, codigo, descricao, unidade, valor)
-            agrupadas[chave] = agrupadas.get(chave, 0.0) + quantidade
-
-        repintura_executada = set()  # (cômodo, código)
-        for item in lista_anomalias:
-            if not isinstance(item, dict):
-                continue
-            nome_anomalia = item["vicio"]
-            dados_anomalia = ctx.dados_json.get("anomalias", {}).get(nome_anomalia)
-            if not dados_anomalia:
-                if estrito:
-                    raise ValueError(f"Anomalia não encontrada no cadastro: {nome_anomalia}")
-                continue
-            grupo_reparo = grupo_do_titulo(dados_anomalia.get("grupo_reparo")) or nome_anomalia
-            for comodo in item["comodos"]:
-                try:
-                    medidas = medidas_do_comodo(comodo, estrito=estrito)
-                except ValueError as exc:
-                    raise ValueError(f"Erro ao ler medidas do cômodo {comodo}") from exc
-                for etapa in dados_anomalia.get("etapas") or []:
-                    codigo = str(etapa["codigo_sinapi"])
-                    grupo_planilha = etapa.get("grupo_planilha", "")
-                    if grupo_planilha == "repintura":
-                        if (comodo, codigo) in repintura_executada:
-                            continue
-                        repintura_executada.add((comodo, codigo))
-                    somar(grupo_reparo, grupo_planilha, codigo, etapa["unidade"],
-                          calcular_quantidade(etapa, medidas))
-
-        for chave, item in ctx.dados_json.get("itens_gerais", {}).items():
-            incluir = item.get("tipo") == "automatico" or (
-                item.get("tipo") == "checkbox"
-                and chave == "acompanhamento_tecnico"
-                and var_acompanhamento.get()
-            )
-            if not incluir:
-                continue
-            for etapa in item.get("etapas", []):
-                somar(item["descricao"], "", str(etapa["codigo_sinapi"]), etapa["unidade"],
-                      calcular_quantidade(etapa, {}))
-
-        linhas = []
-        for (anomalia, grupo_planilha, codigo, descricao, unidade, valor), qtd in agrupadas.items():
-            qtd = arredondar(qtd, CASAS_QTD_PRIVATIVA)
-            linhas.append({
-                "Anomalia": anomalia,
-                "Grupo Planilha": grupo_planilha,
-                "Código SINAPI": codigo,
-                "Descrição do item": descricao,
-                "Unid.": unidade,
-                "Valor Unit.": valor,
-                "Qtd.": qtd,
-                "Total s/ BDI": valor_linha(valor, qtd, CASAS_QTD_PRIVATIVA),
-            })
-        return linhas
-
     def calcular_total_geral():
-        estado = combo_estado.get().strip()
-        total_itens = sum(l["Total s/ BDI"] for l in linhas_itens_orcamento(estado))
-        bdi = ler_float_seguro(entrada_bdi)
-        _sem_bdi, _valor_bdi, total_com_bdi = totais_com_bdi(total_itens, bdi)
-        valor_eventuais = arredondar(total_com_bdi * 0.10) if var_eventuais.get() else 0
-        aluguel = arredondar(ler_float_seguro(entrada_aluguel))
-        return arredondar(total_com_bdi + valor_eventuais + aluguel)
+        return float(orcamento_da_tela().total)
 
     def atualizar_total_rodape():
         var_total.set(f"Total geral: {formatar_moeda_br(calcular_total_geral())}")
@@ -1367,9 +1286,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
         texto = "".join(c for c in texto if not unicodedata.combining(c))
         return texto.upper()
 
-    # ------------------- #
-    # ORDEM DO ORÇAMENTO  #
-    # ------------------- #
+
     # ---------------------------- #
     # GERAR ORÇAMENTO              #
     # ---------------------------- #
@@ -1389,25 +1306,29 @@ def criar_area_privativa(parent, ctx, on_voltar):
             return
 
         try:
-            estado = obter_estado()
-            linhas = linhas_itens_orcamento(estado, estrito=True)
+            obter_estado()
+            orcamento = orcamento_da_tela(estrito=True)
         except ValueError as exc:
             if str(exc):
                 mostrar_feedback(str(exc), "red")
             return
+        totais = orcamento.totais
 
-        total_geral = sum(linha["Total s/ BDI"] for linha in linhas)
-
-        colunas = ("Código SINAPI", "Descrição do item", "Unid.", "Qtd.",
-                   "Valor Unit.", "Total s/ BDI")
         linhas_final = []
-        for titulo, subtotal, itens in organizar_secoes(linhas):
+        for secao in orcamento.secoes:
             linhas_final.append({
-                "Código SINAPI": "", "Descrição do item": titulo,
+                "Código SINAPI": "", "Descrição do item": secao.titulo,
                 "Unid.": "", "Qtd.": "", "Valor Unit.": "",
-                "Total s/ BDI": subtotal,
+                "Total s/ BDI": float(secao.subtotal),
             })
-            linhas_final.extend({coluna: item[coluna] for coluna in colunas} for item in itens)
+            linhas_final.extend({
+                "Código SINAPI": linha.codigo,
+                "Descrição do item": linha.descricao,
+                "Unid.": linha.unidade,
+                "Qtd.": float(linha.quantidade),
+                "Valor Unit.": float(linha.preco_unitario),
+                "Total s/ BDI": float(linha.total),
+            } for linha in secao.linhas)
 
         df = pd.DataFrame(linhas_final)
 
@@ -1419,7 +1340,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
             "Unid.": "",
             "Qtd.": "",
             "Valor Unit.": "",
-            "Total s/ BDI": round(total_geral, 2)
+            "Total s/ BDI": float(totais.sem_bdi)
         }])
 
         df = pd.concat([df, linha_total], ignore_index=True)
@@ -1427,23 +1348,13 @@ def criar_area_privativa(parent, ctx, on_voltar):
         # ------------ #
         # CALCULAR BDI #
         # ------------ #
-        bdi_str = entrada_bdi.get().replace(",", ".")
-
-        try:
-            bdi = float(bdi_str) / 100
-        except:
-            mostrar_feedback("BDI inválido.", "red")
-            return
-
-        _sem_bdi, valor_bdi, total_com_bdi = totais_com_bdi(total_geral, float(bdi_str))
-
         linha_bdi = pd.DataFrame([{
             "Código SINAPI": "",
             "Descrição do item": f"Total do BDI ({entrada_bdi.get()}%)",
             "Unid.": "",
             "Qtd.": "",
             "Valor Unit.": "",
-            "Total s/ BDI": round(valor_bdi, 2)
+            "Total s/ BDI": float(totais.bdi)
         }])
 
         df = pd.concat([df, linha_bdi], ignore_index=True)
@@ -1451,8 +1362,6 @@ def criar_area_privativa(parent, ctx, on_voltar):
         # --------- #
         # EVENTUAIS #
         # --------- #
-        valor_eventuais = arredondar(total_com_bdi * 0.10) if var_eventuais.get() else 0
-
         if var_eventuais.get():
             linha_eventuais = pd.DataFrame([{
                 "Código SINAPI": "",
@@ -1460,7 +1369,7 @@ def criar_area_privativa(parent, ctx, on_voltar):
                 "Unid.": "",
                 "Qtd.": "",
                 "Valor Unit.": "",
-                "Total s/ BDI": round(valor_eventuais, 2)
+                "Total s/ BDI": float(totais.eventuais)
             }])
 
             df = pd.concat([df, linha_eventuais], ignore_index=True)
@@ -1468,21 +1377,13 @@ def criar_area_privativa(parent, ctx, on_voltar):
         # ------- #
         # ALUGUEL #
         # ------- #
-        aluguel_str = entrada_aluguel.get().replace(",", ".")
-
-        try:
-            aluguel = float(aluguel_str)
-        except:
-            mostrar_feedback("Valor de aluguel inválido.", "red")
-            return
-
         linha_aluguel = pd.DataFrame([{
             "Código SINAPI": "",
             "Descrição do item": "Aluguel (1 mês)",
             "Unid.": "",
             "Qtd.": "",
             "Valor Unit.": "",
-            "Total s/ BDI": round(aluguel, 2)
+            "Total s/ BDI": float(totais.aluguel)
         }])
 
         df = pd.concat([df, linha_aluguel], ignore_index=True)
@@ -1490,15 +1391,13 @@ def criar_area_privativa(parent, ctx, on_voltar):
         # ----------- #
         # TOTAL FINAL #
         # ----------- #
-        total_final = arredondar(total_com_bdi + valor_eventuais + arredondar(aluguel))
-
         linha_total_final = pd.DataFrame([{
             "Código SINAPI": "",
             "Descrição do item": "TOTAL GERAL",
             "Unid.": "",
             "Qtd.": "",
             "Valor Unit.": "",
-            "Total s/ BDI": round(total_final, 2)
+            "Total s/ BDI": float(totais.total)
         }])
 
         df = pd.concat([df, linha_total_final], ignore_index=True)

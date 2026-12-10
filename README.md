@@ -4,7 +4,7 @@ Aplicativo desktop para elaboração de orçamentos de reparos de vícios constr
 
 Desenvolvido em **Python** com interface **Tkinter**, voltado ao uso em perícias e laudos de vícios construtivos.
 
-**Versão atual: 1.6.5**
+**Versão atual: 1.6.6**
 
 ## Destaques da 1.6.0
 
@@ -145,7 +145,7 @@ Assim, qualquer computador com o ORC instalado e autenticado na mesma URL de API
 ## Instalação (usuário final)
 
 1. Baixe o instalador mais recente na [página de releases](https://github.com/leosans-eng/orcamentos-reparos-construtivos/releases) ou pelo link em `version.json`.
-2. Execute `ORC_Instalador_1.6.5.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
+2. Execute `ORC_Instalador_1.6.6.exe` (ou o instalador indicado em `version.json`) e siga o assistente. O app será instalado em `C:\ORC` por padrão.
 3. Abra o ORC e faça **login** com seu usuário.
 
 ## Desenvolvimento
@@ -340,7 +340,7 @@ setup\orc_installer.bat
 Saídas:
 
 - `dist\ORC\ORC.exe` — executável portátil
-- `setup\output\ORC_Instalador_1.6.5.exe` — instalador Windows
+- `setup\output\ORC_Instalador_1.6.6.exe` — instalador Windows
 
 Após publicar uma nova versão, atualize `version.json` no GitHub com a versão e o link do instalador correspondente.
 
@@ -356,6 +356,17 @@ Após publicar uma nova versão, atualize `version.json` no GitHub com a versão
 Essas pastas guardam a SINAPI de reserva. A referência em uso aparece no rodapé, com a origem: `10/2026 (servidor)` ou `10/2026 (deste computador)`.
 
 ## Histórico de versões
+
+### 1.6.6
+
+- **ORCCAD, portas**: tecla P; botão direito na porta para trocar a dobradiça, o sentido ou a largura, ou apagar
+- **ORCCAD, paredes**: espessura para as externas e para as internas, e cada parede interna pode ter a sua; as paredes aparecem com a espessura real
+- **ORCCAD, cômodos**: lista sempre na mesma ordem, com sugestão de nomes; ao abrir um desenho, não aparecem mais os cômodos do anterior
+- Área Privativa: nas anomalias, o grupo de reparo virou "Título no orçamento", com os títulos padrão ou um novo
+- Área Privativa: a planilha não repete mais o título de uma seção
+- Corrigido 1 centavo a menos em algumas linhas de valor alto
+- As anomalias ganham um código fixo, que não muda quando o nome muda
+- Os cálculos passaram para o pacote `orc_motor`, usado também pelo AV SI
 
 ### 1.6.5
 

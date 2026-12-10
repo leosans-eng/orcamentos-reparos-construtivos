@@ -82,7 +82,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    # Só para testes; o pandas puxa o pytest se ele estiver instalado.
+    excludes=['pytest', '_pytest', 'pluggy', 'iniconfig', 'pygments'],
     noarchive=False,
     optimize=0,
 )

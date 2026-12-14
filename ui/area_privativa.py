@@ -10,8 +10,8 @@ import pandas as pd
 
 from app_paths import asset_path
 from core.app_state import ALTURA_TREE_MIN
+from core import precarga_idebras
 from core.idebras_client import (
-    IdebrasClient,
     IdebrasError,
     aviso_ambientes_fora_do_padrao,
     formatar_decimal_br,
@@ -1134,13 +1134,17 @@ def criar_area_privativa(parent, ctx, on_voltar):
             if not estrito:
                 return ler_float_seguro(entrada)
             try:
-                return float(entrada.get().replace(",", "."))
+                return float(entrada.get().strip().replace(",", "."))
             except ValueError as exc:
                 raise ValueError(erro) from exc
 
         return Parametros(
             bdi_percent=ler(entrada_bdi, "BDI inválido."),
-            aluguel=ler(entrada_aluguel, "Valor de aluguel inválido."),
+            # Em branco quer dizer "sem aluguel", não é erro.
+            aluguel=(
+                ler(entrada_aluguel, "Valor de aluguel inválido.")
+                if entrada_aluguel.get().strip() else 0
+            ),
             incluir_eventuais=var_eventuais.get(),
             incluir_acompanhamento=var_acompanhamento.get(),
             casas_quantidade=CASAS_QTD_PRIVATIVA,
@@ -1377,16 +1381,17 @@ def criar_area_privativa(parent, ctx, on_voltar):
         # ------- #
         # ALUGUEL #
         # ------- #
-        linha_aluguel = pd.DataFrame([{
-            "Código SINAPI": "",
-            "Descrição do item": "Aluguel (1 mês)",
-            "Unid.": "",
-            "Qtd.": "",
-            "Valor Unit.": "",
-            "Total s/ BDI": float(totais.aluguel)
-        }])
+        if totais.aluguel:
+            linha_aluguel = pd.DataFrame([{
+                "Código SINAPI": "",
+                "Descrição do item": "Aluguel (1 mês)",
+                "Unid.": "",
+                "Qtd.": "",
+                "Valor Unit.": "",
+                "Total s/ BDI": float(totais.aluguel)
+            }])
 
-        df = pd.concat([df, linha_aluguel], ignore_index=True)
+            df = pd.concat([df, linha_aluguel], ignore_index=True)
 
         # ----------- #
         # TOTAL FINAL #
@@ -2026,7 +2031,7 @@ def _montar_painel_idebras(
     cores = cores_tema(host)
     estilos = estilos_botao(host)
     fundo = cores.fundo
-    cliente = IdebrasClient()
+    cliente = precarga_idebras.obter_cliente()
     conjuntos = []
     plantas = []
     conjunto_por_nome = {}
@@ -2313,9 +2318,23 @@ def _montar_painel_idebras(
     campo_conjunto.on_escolher = lambda _nome: ao_escolher_conjunto()
 
     def conectar():
+        def aplicar(carregados):
+            nonlocal conjuntos, conjunto_por_nome
+            conjuntos = carregados
+            conjunto_por_nome = {c.nome: c for c in conjuntos}
+            atualizar_combo_conjuntos()
+            var_status.set(
+                f"Conectado no Idebras · {len(conjuntos)} conjuntos."
+            )
+
+        prontos = precarga_idebras.conjuntos_prontos()
+        if prontos:
+            aplicar(prontos)
+            return
+
         def trabalho():
             try:
-                carregados = cliente.listar_conjuntos()
+                carregados = precarga_idebras.carregar_conjuntos()
             except IdebrasError as exc:
                 msg = str(exc)
                 na_ui(lambda m=msg: var_status.set(m))
@@ -2325,16 +2344,7 @@ def _montar_painel_idebras(
                 na_ui(lambda m=msg: var_status.set(m))
                 return
 
-            def aplicar():
-                nonlocal conjuntos, conjunto_por_nome
-                conjuntos = carregados
-                conjunto_por_nome = {c.nome: c for c in conjuntos}
-                atualizar_combo_conjuntos()
-                var_status.set(
-                    f"Conectado no Idebras · {len(conjuntos)} conjuntos."
-                )
-
-            na_ui(aplicar)
+            na_ui(lambda: aplicar(carregados))
 
         threading.Thread(target=trabalho, daemon=True).start()
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import html as htmlmod
 import os
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,6 +20,9 @@ from orc_motor.comodos import comodo_do_ambiente, normalizar_ambiente
 
 URL_IDEBRAS_PADRAO = "http://andreserver:5050"
 TIMEOUT = 30
+# Depois desse tempo parado, a página guardada é baixada de novo antes do uso:
+# a sessão do Idebras pode ter expirado.
+VALIDADE_PAGINA_S = 5 * 60
 
 
 class IdebrasError(RuntimeError):
@@ -475,6 +479,7 @@ class IdebrasClient:
         )
         self.logado = False
         self._html = ""
+        self._html_em = 0.0
         self.conjuntos: list[ConjuntoIdebras] = []
         self.plantas: list[PlantaIdebras] = []
         self.ambientes: list[AmbienteIdebras] = []
@@ -493,6 +498,7 @@ class IdebrasClient:
                 f"Não foi possível conectar ao Idebras em {self.base_url}."
             ) from exc
         self._html = r.text
+        self._html_em = time.monotonic()
         return self._html
 
     def _post(self, path: str, data: dict[str, str]) -> str:
@@ -509,6 +515,7 @@ class IdebrasClient:
                 f"Falha ao comunicar com o Idebras em {self.base_url}."
             ) from exc
         self._html = r.text
+        self._html_em = time.monotonic()
         return self._html
 
     def _ainda_login(self, html: str) -> bool:
@@ -557,7 +564,8 @@ class IdebrasClient:
 
     def pesquisar_plantas(self, conjunto_id: str) -> list[PlantaIdebras]:
         self.garantir_login()
-        if not self._html or "btnpesquisarplanta" not in self._html:
+        pagina_antiga = time.monotonic() - self._html_em > VALIDADE_PAGINA_S
+        if pagina_antiga or "btnpesquisarplanta" not in self._html:
             self._get("/ItensParecer/PlantaImovel")
             if self._ainda_login(self._html):
                 self.logado = False

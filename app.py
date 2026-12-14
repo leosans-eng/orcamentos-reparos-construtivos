@@ -9,6 +9,7 @@ from core.app_state import (
     AppContext,
 )
 from core.precarga_catalogos import iniciar_precarga_catalogos
+from core.precarga_idebras import iniciar_precarga_idebras
 from ui.area_privativa import criar_area_privativa
 from ui.area_comum import AreaComumFrame
 from ui.composicoes_proprias import ComposicoesPropriasFrame
@@ -588,6 +589,7 @@ if __name__ == "__main__":
         gc.collect()
         print("[ORC] Login ok — iniciando hub")
         iniciar_precarga_catalogos()
+        iniciar_precarga_idebras()
         app = OrcApp()
         try:
             app.executar()

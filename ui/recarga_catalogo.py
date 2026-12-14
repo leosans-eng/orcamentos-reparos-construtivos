@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 
 
@@ -130,3 +131,55 @@ class RecarregadorLista(_RecarregadorBase):
             ao_inicio=ao_inicio,
             ao_fim=ao_fim,
         )
+
+
+class VigiaCatalogoAnomalias:
+    """Traz anomalias cadastradas no servidor sem precisar reabrir o ORC.
+
+    `verificar()` pergunta ao servidor só a versão do catálogo, em segundo
+    plano. Se mudou, baixa o catálogo e entrega para `ao_aplicar` na thread
+    da interface. Chamadas muito próximas são ignoradas.
+    """
+
+    INTERVALO_S = 20
+
+    def __init__(self, widget, ctx, area: str, *, carregar, ao_aplicar):
+        self._widget = widget
+        self._ctx = ctx
+        self._area = area
+        self._carregar = carregar
+        self._ao_aplicar = ao_aplicar
+        self._em_andamento = False
+        self._ultima = 0.0
+
+    def verificar(self, *, agora: bool = False) -> None:
+        from core import catalogos_anomalias_storage as catalogos
+
+        if catalogos.modo_local() or self._em_andamento:
+            return
+        if not agora and time.monotonic() - self._ultima < self.INTERVALO_S:
+            return
+        self._em_andamento = True
+        self._ultima = time.monotonic()
+        self._ctx.iniciar_consumo_fila_ui()
+
+        def aplicar(dados):
+            try:
+                if self._widget.winfo_exists():
+                    self._ao_aplicar(dados)
+            finally:
+                self._em_andamento = False
+
+        def trabalho():
+            dados = None
+            try:
+                if catalogos.mudou_no_servidor(self._area):
+                    dados = self._carregar()
+            except Exception as exc:
+                print(f"[ORC] Falha ao conferir o catálogo {self._area}: {exc}")
+            if dados is None:
+                self._em_andamento = False
+                return
+            self._ctx._agendar_na_janela(lambda: aplicar(dados))
+
+        threading.Thread(target=trabalho, daemon=True).start()

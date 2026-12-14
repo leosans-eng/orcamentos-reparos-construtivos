@@ -9,6 +9,7 @@ from copy import deepcopy
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from core import catalogos_anomalias_storage as catalogos_anomalias
 from core.area_comum_anomalias import carregar_catalogo
 from core.area_comum_orcamento import (
     migrar_extras_para_grupos,
@@ -93,6 +94,7 @@ from orc_motor.comum.percentuais import (
 )
 from ui.area_comum_dados import AbaDadosIniciais
 from ui.calculadora import abrir_calculadora
+from ui.recarga_catalogo import VigiaCatalogoAnomalias
 from ui.dialogo_admin_usuarios import usuario_atual_eh_admin
 from ui.dialogo_previa_composicao import DialogoPreviaComposicao
 from ui.dialogo_rascunhos_area_comum import DialogoRascunhosServidor
@@ -388,6 +390,8 @@ class AreaComumFrame(tk.Frame):
                 self.entrada_nome.focus_set()
         except tk.TclError:
             pass
+        # Voltou ao módulo: o catálogo pode ter mudado no servidor.
+        self._vigia_catalogo.verificar(agora=True)
 
     # ------------------------------------------------- troca de tema
     # Trocar o tema recria a tela; o app pede uma "foto" do trabalho à tela
@@ -482,6 +486,20 @@ class AreaComumFrame(tk.Frame):
         self._catalogo = carregar_catalogo()
         if hasattr(self, "campo_catalogo"):
             self.campo_catalogo.definir_opcoes(nomes_anomalias(self._catalogo))
+        self._vigia_catalogo = VigiaCatalogoAnomalias(
+            self,
+            self.ctx,
+            catalogos_anomalias.AREA_COMUM,
+            carregar=carregar_catalogo,
+            ao_aplicar=self._aplicar_catalogo_do_servidor,
+        )
+        if hasattr(self, "campo_catalogo"):
+            # Ao abrir a lista de anomalias, confere se há novidade no servidor.
+            for widget, evento in (
+                (self.campo_catalogo.entrada, "<ButtonRelease-1>"),
+                (self.campo_catalogo.btn_seta, "<ButtonPress-1>"),
+            ):
+                widget.bind(evento, lambda _e: self._vigia_catalogo.verificar(), add="+")
         self._carregar_etapas()
         self._atualizar_rotulo_condominio()
         self._atualizar_previa_desenho()
@@ -2541,7 +2559,21 @@ class AreaComumFrame(tk.Frame):
         )
 
     def _recarregar_catalogo_anomalias(self):
-        self._catalogo = carregar_catalogo()
+        self._aplicar_catalogo(carregar_catalogo())
+
+    def _aplicar_catalogo_do_servidor(self, catalogo):
+        antes = set(nomes_anomalias(self._catalogo))
+        self._aplicar_catalogo(catalogo)
+        novas = len(set(nomes_anomalias(self._catalogo)) - antes)
+        if novas == 1:
+            self._mostrar_feedback("1 anomalia nova disponível.", "green")
+        elif novas:
+            self._mostrar_feedback(f"{novas} anomalias novas disponíveis.", "green")
+        else:
+            self._mostrar_feedback("Lista de anomalias atualizada.", "green")
+
+    def _aplicar_catalogo(self, catalogo):
+        self._catalogo = catalogo
         nomes = nomes_anomalias(self._catalogo)
         if hasattr(self, "campo_catalogo"):
             self.campo_catalogo.definir_opcoes(nomes)

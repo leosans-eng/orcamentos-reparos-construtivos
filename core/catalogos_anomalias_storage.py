@@ -117,6 +117,22 @@ def carregar(area: str, ler_local: Callable[[], dict]) -> dict[str, Any]:
     return deepcopy(dados)
 
 
+def mudou_no_servidor(area: str) -> bool:
+    """True se o servidor tem uma versão diferente da que este computador leu.
+
+    Consulta só a versão (resposta pequena). Sem rede ou no modo offline: False.
+    """
+    if _modo_local:
+        return False
+    from core.api_client import get_client
+
+    try:
+        versao = get_client().obter_versao_catalogo_anomalias(area)
+    except ApiError:
+        return False
+    return versao != _versoes.get(area)
+
+
 def salvar(
     area: str,
     dados: dict[str, Any],

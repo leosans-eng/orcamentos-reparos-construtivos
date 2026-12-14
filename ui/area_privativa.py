@@ -10,6 +10,7 @@ import pandas as pd
 
 from app_paths import asset_path
 from core.app_state import ALTURA_TREE_MIN
+from core import catalogos_anomalias_storage as catalogos_anomalias
 from core import precarga_idebras
 from core.idebras_client import (
     IdebrasError,
@@ -22,7 +23,12 @@ from core.idebras_client import (
 from core.municipios_br import resolver_uf_conjunto
 from core.sinapi_busca import obter_item_sinapi
 from core.ui_prefs import definir_pref, obter_pref
-from core.vicios_storage import COMODOS_AREA_PRIVATIVA, comodos_permitidos_anomalia, nomes_anomalias
+from core.vicios_storage import (
+    COMODOS_AREA_PRIVATIVA,
+    carregar_vicios,
+    comodos_permitidos_anomalia,
+    nomes_anomalias,
+)
 from orc_motor.orcamento import Parametros, Preco, TabelaPrecos
 from orc_motor.privativa import (
     MedidasComodo,
@@ -35,6 +41,7 @@ from orc_motor.privativa import (
 from ui.dialogo_admin_usuarios import usuario_atual_eh_admin
 from ui.dialogo_ambientes_planta import DialogoAmbientesPlanta
 from ui.dialogo_config_anomalias import DialogoConfigAnomalias
+from ui.recarga_catalogo import VigiaCatalogoAnomalias
 from ui.dialogo_importar_autor_idebras import DialogoImportarAutorIdebras
 from ui.dialogo_previa_anomalia import DialogoPreviaAnomalia
 from ui.calculadora import abrir_calculadora
@@ -575,6 +582,30 @@ def criar_area_privativa(parent, ctx, on_voltar):
         elif atual:
             var_vicio.set("")
         atualizar_checkboxes_por_vicio()
+
+    def aplicar_catalogo_do_servidor(dados):
+        antes = set(obter_vicios())
+        ctx.dados_json = dados
+        atualizar_lista_vicios()
+        atualizar_valores()
+        novas = len(set(obter_vicios()) - antes)
+        if novas == 1:
+            mostrar_feedback("1 anomalia nova disponível.", "green")
+        elif novas:
+            mostrar_feedback(f"{novas} anomalias novas disponíveis.", "green")
+        else:
+            mostrar_feedback("Lista de anomalias atualizada.", "green")
+
+    vigia_catalogo = VigiaCatalogoAnomalias(
+        wrapper,
+        ctx,
+        catalogos_anomalias.AREA_PRIVATIVA,
+        carregar=carregar_vicios,
+        ao_aplicar=aplicar_catalogo_do_servidor,
+    )
+    # Ao abrir a lista de anomalias, confere se há novidade no servidor.
+    campo_vicio.entrada.bind("<ButtonRelease-1>", lambda _e: vigia_catalogo.verificar(), add="+")
+    campo_vicio.btn_seta.bind("<ButtonPress-1>", lambda _e: vigia_catalogo.verificar(), add="+")
 
     def abrir_config_anomalias():
         DialogoConfigAnomalias(root, ctx, on_salvo=atualizar_lista_vicios)
@@ -2018,7 +2049,12 @@ def criar_area_privativa(parent, ctx, on_voltar):
     wrapper.aplicar_sinapi = aplicar_sinapi_na_interface
     wrapper.ativar_scroll = ativar_scroll
     wrapper.desativar_scroll = desativar_scroll
-    wrapper.focar = lambda: entrada_proprietario.focus()
+    def focar():
+        entrada_proprietario.focus()
+        # Voltou ao módulo: o catálogo pode ter mudado no servidor.
+        vigia_catalogo.verificar(agora=True)
+
+    wrapper.focar = focar
     root.after_idle(_reflow_linha_dados)
 
     return wrapper
